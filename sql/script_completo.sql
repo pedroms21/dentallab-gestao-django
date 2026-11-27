@@ -2,10 +2,8 @@
 -- ABD — Lab CD (DentalLab) — Script completo de criação da base de dados
 -- Tabelas, vistas, funções, procedimentos, triggers e dados iniciais.
 --
--- Partes do script:
---   1. Tabelas e índices      4. Procedimentos
---   2. Vistas                 5. Triggers
---   3. Funções                6. Dados iniciais
+-- GERADO AUTOMATICAMENTE por sql/juntar.py: não editar aqui,
+-- editar os ficheiros 01 a 06 e voltar a correr o juntar.py.
 --
 -- Como usar (PostgreSQL 12 ou mais recente):
 --   1. No pgAdmin, criar uma base de dados vazia: abd_lab_cd
@@ -16,8 +14,12 @@
 BEGIN;
 
 
+-- #####################################################################
+-- 01_tabelas.sql
+-- #####################################################################
+
 -- =====================================================================
--- PARTE 1 — Tabelas e índices
+-- ABD — Lab CD (DentalLab) — 01. Tabelas e índices
 -- Laboratório de Prótese Dentária Catarina Domingos
 --
 -- Origem: DentalLab/ModelosBaseDeDados/modelofisico.sql
@@ -366,9 +368,14 @@ CREATE UNIQUE INDEX uq_alteracao_cliente_pendente ON alteracao_cliente (cliente_
     WHERE estado = 'pendente';
 
 
+-- #####################################################################
+-- 02_vistas.sql
+-- #####################################################################
+
 -- =====================================================================
--- PARTE 2 — Vistas
+-- ABD — Lab CD (DentalLab) — 02. Vistas
 -- Origem: modelofisico.sql (vw_trabalho_etapa_atual) e pasta crud/ (restantes)
+-- Correr depois de 01_tabelas.sql.
 -- =====================================================================
 
 -- (origem: modelofisico.sql)
@@ -416,7 +423,23 @@ LEFT JOIN cliente cl ON cl.id = u.cliente_id;
 -- cliente
 
 CREATE OR REPLACE VIEW vw_cliente AS
-SELECT c.id, c.nome, c.nif, c.morada_faturacao, c.email, c.telefone, c.ativo, c.criado_em
+SELECT c.id, c.nome, c.nif, c.morada_faturacao, c.email, c.telefone, c.ativo, c.criado_em,
+       -- no fim (acrescentados depois), para o ecrã Clientes do backoffice:
+       -- o estado (Suspenso, A aguardar validação ou Ativo) e os trabalhos das ordens por acabar
+       CASE
+           WHEN NOT c.ativo THEN 'Suspenso'
+           WHEN EXISTS (SELECT 1 FROM utilizador u
+                        WHERE u.cliente_id = c.id AND u.ativo AND u.data_aprovacao IS NULL)
+               THEN 'A aguardar validação'
+           ELSE 'Ativo'
+       END AS estado,
+       (SELECT count(*)
+        FROM trabalho t
+        JOIN ordem_trabalho o ON o.id = t.ordem_trabalho_id
+        JOIN estado_ordem e   ON e.id = o.estado_ordem_id
+        WHERE o.cliente_id = c.id
+          AND o.eliminado_em IS NULL AND t.eliminado_em IS NULL
+          AND e.designacao NOT IN ('Concluído', 'Entregue', 'Rejeitado')) AS trabalhos_ativos
 FROM cliente c;
 
 
@@ -430,7 +453,9 @@ SELECT et.id, et.trabalho_id, et.nome, et.ordem,
        CASE WHEN et.data_conclusao IS NOT NULL THEN 'Concluída'
             WHEN et.data_inicio IS NOT NULL    THEN 'Em curso'
             ELSE 'Por iniciar'
-       END AS estado
+       END AS estado,
+       -- no fim (acrescentado depois): a API confirma quem é o responsável da etapa
+       et.responsavel_id
 FROM etapa_trabalho et
 JOIN trabalho t        ON t.id = et.trabalho_id
 LEFT JOIN utilizador u ON u.id = et.responsavel_id
@@ -481,7 +506,9 @@ SELECT o.id,
        o.nome_medico_responsavel, o.nome_paciente, o.sexo_paciente, o.idade_paciente,
        o.data_proxima_consulta, o.observacoes, o.prazo_entrega,
        o.data_criacao, o.data_aceitacao, o.data_inicio, o.data_conclusao, o.data_entrega,
-       o.motivo_espera, o.motivo_rejeicao
+       o.motivo_espera, o.motivo_rejeicao,
+       -- ids no fim (acrescentados depois): a API filtra as ordens de cada clínica e pelo estado
+       o.cliente_id, o.estado_ordem_id
 FROM ordem_trabalho o
 JOIN cliente c          ON c.id = o.cliente_id
 JOIN utilizador uc      ON uc.id = o.criado_por
@@ -497,6 +524,23 @@ CREATE OR REPLACE VIEW vw_tipo_trabalho AS
 SELECT t.id, t.nome, t.descricao, t.ativo
 FROM tipo_trabalho t;
 
+
+-- (origem: crud/crud_etapa.sql)
+-- etapa (catálogo das etapas de produção)
+
+CREATE OR REPLACE VIEW vw_etapa AS
+SELECT e.id, e.nome, e.descricao, e.ativa
+FROM etapa e;
+
+
+-- (origem: crud/crud_etapa_tipo_trabalho.sql)
+-- Etapas configuradas para cada tipo de trabalho, pela ordem.
+
+CREATE OR REPLACE VIEW vw_etapa_tipo_trabalho AS
+SELECT ett.tipo_trabalho_id, ett.ordem, ett.etapa_id, e.nome
+FROM etapa_tipo_trabalho ett
+JOIN etapa e ON e.id = ett.etapa_id
+ORDER BY ett.tipo_trabalho_id, ett.ordem;
 
 -- (origem: crud/crud_tipo_trabalho_trabalho.sql)
 -- trabalho
@@ -516,11 +560,172 @@ LEFT JOIN vw_trabalho_etapa_atual ea ON ea.trabalho_id = t.id
 WHERE t.eliminado_em IS NULL;
 
 
+-- ---------------------------------------------------------------------
+-- Comunicação: comentários, notificações e ficheiros
+-- ---------------------------------------------------------------------
+
+-- comentario
+-- Um comentário pertence a uma ordem (a clínica vê-o) ou a um trabalho (nota interna do laboratório).
+-- Não mostra os comentários eliminados.
+CREATE OR REPLACE VIEW vw_comentario AS
+SELECT c.id, c.ordem_trabalho_id, c.trabalho_id,
+       c.utilizador_id,
+       u.nome      AS autor,
+       ca.designacao AS cargo_autor,
+       c.conteudo, c.data_criacao, c.data_edicao
+FROM comentario c
+JOIN utilizador u ON u.id = c.utilizador_id
+JOIN cargo ca     ON ca.id = u.cargo_id
+WHERE c.eliminado_em IS NULL;
+
+
+-- notificacao
+CREATE OR REPLACE VIEW vw_notificacao AS
+SELECT n.id, n.utilizador_id, n.ordem_trabalho_id, n.trabalho_id,
+       n.mensagem, n.data_criacao, n.data_leitura,
+       n.data_leitura IS NOT NULL AS lida
+FROM notificacao n;
+
+
+-- tipo_ficheiro (STL, Fotografia, Documento, Outro)
+CREATE OR REPLACE VIEW vw_tipo_ficheiro AS
+SELECT t.id, t.designacao
+FROM tipo_ficheiro t;
+
+
+-- ficheiro
+-- localizacao é onde o ficheiro está guardado no servidor da API (só a API a usa).
+-- Não mostra os ficheiros eliminados.
+CREATE OR REPLACE VIEW vw_ficheiro AS
+SELECT f.id, f.ordem_trabalho_id, f.trabalho_id,
+       tf.designacao AS tipo,
+       f.nome, f.localizacao,
+       f.carregado_por AS carregado_por_id,
+       u.nome AS carregado_por,
+       f.data_carregamento
+FROM ficheiro f
+JOIN tipo_ficheiro tf ON tf.id = f.tipo_ficheiro_id
+JOIN utilizador u     ON u.id = f.carregado_por
+WHERE f.eliminado_em IS NULL;
+
+
+-- ---------------------------------------------------------------------
+-- Registo de Atividades (auditoria)
+-- ---------------------------------------------------------------------
+
+-- Cada linha de registo_auditoria (preenchida pelo trigger fn_trg_auditoria), com quem fez a alteração
+-- e uma descrição em português. As ações mais comuns têm uma descrição própria; as outras ficam com uma
+-- descrição geral ("Alterou a clínica n.º 3"). Os valores antes e depois ficam para ver o pormenor.
+CREATE OR REPLACE VIEW vw_registo_auditoria AS
+SELECT a.id, a.data_hora, a.utilizador_id,
+       u.nome       AS autor,
+       c.designacao AS cargo_autor,
+       a.acao, a.entidade_afetada, a.id_entidade_afetada,
+       CASE
+           -- ordens: criada, e cada mudança de estado
+           WHEN a.entidade_afetada = 'ordem_trabalho' AND a.acao = 'INSERT'
+               THEN format('Criou a ordem n.º %s', a.id_entidade_afetada)
+           WHEN a.entidade_afetada = 'ordem_trabalho' AND a.acao = 'UPDATE'
+                AND ea.id IS DISTINCT FROM ep.id
+               THEN format('A ordem n.º %s passou de "%s" para "%s"', a.id_entidade_afetada, ea.designacao, ep.designacao)
+
+           -- etapas de produção: concluída, começada, atribuída
+           WHEN a.entidade_afetada = 'etapa_trabalho' AND a.acao = 'UPDATE'
+                AND a.valores_anteriores ->> 'data_conclusao' IS NULL
+                AND a.valores_posteriores ->> 'data_conclusao' IS NOT NULL
+               THEN format('Concluiu a etapa "%s" do trabalho n.º %s',
+                           a.valores_posteriores ->> 'nome', a.valores_posteriores ->> 'trabalho_id')
+           WHEN a.entidade_afetada = 'etapa_trabalho' AND a.acao = 'UPDATE'
+                AND a.valores_anteriores ->> 'data_inicio' IS NULL
+                AND a.valores_posteriores ->> 'data_inicio' IS NOT NULL
+               THEN format('Começou a etapa "%s" do trabalho n.º %s',
+                           a.valores_posteriores ->> 'nome', a.valores_posteriores ->> 'trabalho_id')
+           WHEN a.entidade_afetada = 'etapa_trabalho' AND a.acao = 'UPDATE'
+                AND a.valores_anteriores ->> 'responsavel_id' IS DISTINCT FROM a.valores_posteriores ->> 'responsavel_id'
+               THEN format('Atribuiu a etapa "%s" do trabalho n.º %s a %s',
+                           a.valores_posteriores ->> 'nome', a.valores_posteriores ->> 'trabalho_id', ur.nome)
+
+           -- contas
+           WHEN a.entidade_afetada = 'utilizador' AND a.acao = 'INSERT'
+               THEN format('Criou a conta de %s', a.valores_posteriores ->> 'nome')
+           WHEN a.entidade_afetada = 'utilizador' AND a.acao = 'UPDATE'
+                AND a.valores_posteriores ? 'password_alterada'
+               THEN format('Mudou a palavra-passe de %s', a.valores_posteriores ->> 'nome')
+           WHEN a.entidade_afetada = 'utilizador' AND a.acao = 'UPDATE'
+                AND a.valores_anteriores ->> 'data_aprovacao' IS NULL
+                AND a.valores_posteriores ->> 'data_aprovacao' IS NOT NULL
+               THEN format('Aprovou a conta de %s', a.valores_posteriores ->> 'nome')
+           WHEN a.entidade_afetada = 'utilizador' AND a.acao = 'UPDATE'
+                AND a.valores_anteriores ->> 'ativo' <> a.valores_posteriores ->> 'ativo'
+               THEN format('%s a conta de %s',
+                           CASE WHEN (a.valores_posteriores ->> 'ativo')::boolean THEN 'Reativou' ELSE 'Desativou' END,
+                           a.valores_posteriores ->> 'nome')
+
+           -- clínicas
+           WHEN a.entidade_afetada = 'cliente' AND a.acao = 'INSERT'
+               THEN format('Criou a clínica %s', a.valores_posteriores ->> 'nome')
+           WHEN a.entidade_afetada = 'cliente' AND a.acao = 'UPDATE'
+                AND a.valores_anteriores ->> 'ativo' <> a.valores_posteriores ->> 'ativo'
+               THEN format('%s a clínica %s',
+                           CASE WHEN (a.valores_posteriores ->> 'ativo')::boolean THEN 'Reativou' ELSE 'Suspendeu' END,
+                           a.valores_posteriores ->> 'nome')
+
+           -- ficheiros
+           WHEN a.entidade_afetada = 'ficheiro' AND a.acao = 'INSERT'
+               THEN format('Enviou o ficheiro "%s"', a.valores_posteriores ->> 'nome')
+
+           -- as outras alterações: descrição geral
+           ELSE format('%s %s n.º %s',
+                       CASE a.acao WHEN 'INSERT' THEN 'Criou' WHEN 'UPDATE' THEN 'Alterou' ELSE 'Apagou' END,
+                       CASE a.entidade_afetada
+                           WHEN 'ordem_trabalho'    THEN 'a ordem'
+                           WHEN 'trabalho'          THEN 'o trabalho'
+                           WHEN 'etapa_trabalho'    THEN 'a etapa'
+                           WHEN 'cliente'           THEN 'a clínica'
+                           WHEN 'utilizador'        THEN 'a conta'
+                           WHEN 'cargo'             THEN 'o cargo'
+                           WHEN 'tipo_trabalho'     THEN 'o tipo de trabalho'
+                           WHEN 'estado_ordem'      THEN 'o estado'
+                           WHEN 'alteracao_cliente' THEN 'o pedido de alteração'
+                           WHEN 'ficheiro'          THEN 'o ficheiro'
+                           ELSE a.entidade_afetada
+                       END,
+                       a.id_entidade_afetada)
+       END AS descricao,
+       a.valores_anteriores, a.valores_posteriores
+FROM registo_auditoria a
+LEFT JOIN utilizador u    ON u.id = a.utilizador_id
+LEFT JOIN cargo c         ON c.id = u.cargo_id
+-- estados da ordem antes e depois (para "passou de ... para ...")
+LEFT JOIN estado_ordem ea ON ea.id = (a.valores_anteriores ->> 'estado_ordem_id')::bigint
+LEFT JOIN estado_ordem ep ON ep.id = (a.valores_posteriores ->> 'estado_ordem_id')::bigint
+-- responsável de uma etapa (para "atribuiu ... a ...")
+LEFT JOIN utilizador ur   ON ur.id = (a.valores_posteriores ->> 'responsavel_id')::bigint;
+
+
+-- #####################################################################
+-- 03_funcoes.sql
+-- #####################################################################
+
 -- =====================================================================
--- PARTE 3 — Funções (PL/pgSQL)
+-- ABD — Lab CD (DentalLab) — 03. Funções (PL/pgSQL)
 -- Origem: pasta crud/ do DentalLab.
 -- Cada entidade tem uma função fn_<entidade>_crud(p_operacao, p_id, ...)
 -- que faz CREATE, UPDATE e DELETE e devolve o id do registo afetado.
+-- Correr depois de 02_vistas.sql.
+--
+-- Erros (RAISE EXCEPTION): a mensagem é em português e chega assim ao utilizador.
+-- Alguns casos levam também um código, para a API responder com o código HTTP certo:
+--   * o registo a alterar, apagar ou usar como "pai" não existe:
+--       USING ERRCODE = 'no_data_found'     (a API responde 404)
+--   * já existe um registo com esse valor (designação, email, NIF...):
+--       USING ERRCODE = 'unique_violation'  (a API responde 409)
+--   * o registo não está no estado certo para isto (ex.: conta já aprovada, etapa já iniciada):
+--       USING ERRCODE = 'object_not_in_prerequisite_state'  (a API responde 409)
+--   * o registo ainda está a ser usado (ex.: cargo com utilizadores):
+--       USING ERRCODE = 'object_in_use'  (a API responde 409)
+-- Os outros erros ficam sem código (a API responde 400). Um id de outra tabela que vem
+-- nos dados (ex.: o cliente de uma ordem nova) também fica sem código: é um dado inválido.
 -- =====================================================================
 
 -- (origem: crud/crud_cargo_utilizador.sql)
@@ -541,7 +746,8 @@ BEGIN
     IF v_operacao IN ('UPDATE', 'DELETE') THEN
         SELECT count(*) INTO n FROM cargo WHERE id = p_id;
         IF n = 0 THEN
-            RAISE EXCEPTION 'O cargo % não existe', p_id;
+            RAISE EXCEPTION 'O cargo % não existe', p_id
+                USING ERRCODE = 'no_data_found';
         END IF;
     END IF;
 
@@ -552,7 +758,8 @@ BEGIN
 
         SELECT count(*) INTO n FROM cargo WHERE designacao = p_designacao;
         IF n > 0 THEN
-            RAISE EXCEPTION 'Já existe o cargo %', p_designacao;
+            RAISE EXCEPTION 'Já existe o cargo %', p_designacao
+                USING ERRCODE = 'unique_violation';
         END IF;
 
         INSERT INTO cargo(designacao) VALUES (p_designacao)
@@ -568,7 +775,8 @@ BEGIN
         -- a tabela não tem ativo nem eliminado_em: só se apaga se não estiver em uso
         SELECT count(*) INTO n FROM utilizador WHERE cargo_id = p_id;
         IF n > 0 THEN
-            RAISE EXCEPTION 'O cargo % tem utilizadores associados', p_id;
+            RAISE EXCEPTION 'O cargo % tem utilizadores associados', p_id
+                USING ERRCODE = 'object_in_use';
         END IF;
 
         DELETE FROM cargo WHERE id = p_id;
@@ -611,7 +819,8 @@ BEGIN
     IF v_operacao IN ('UPDATE', 'DELETE') THEN
         SELECT count(*) INTO n FROM utilizador WHERE id = p_id;
         IF n = 0 THEN
-            RAISE EXCEPTION 'O utilizador % não existe', p_id;
+            RAISE EXCEPTION 'O utilizador % não existe', p_id
+                USING ERRCODE = 'no_data_found';
         END IF;
     END IF;
 
@@ -620,7 +829,8 @@ BEGIN
             SELECT count(*) INTO n FROM utilizador
             WHERE lower(email) = lower(p_email) AND id IS DISTINCT FROM p_id;
             IF n > 0 THEN
-                RAISE EXCEPTION 'Já existe um utilizador com o email %', p_email;
+                RAISE EXCEPTION 'Já existe um utilizador com o email %', p_email
+                    USING ERRCODE = 'unique_violation';
             END IF;
         END IF;
 
@@ -793,13 +1003,16 @@ DECLARE
 BEGIN
     SELECT * INTO v_conta FROM utilizador WHERE id = p_id;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'O utilizador % não existe', p_id;
+        RAISE EXCEPTION 'O utilizador % não existe', p_id
+            USING ERRCODE = 'no_data_found';
     END IF;
     IF v_conta.data_aprovacao IS NOT NULL THEN
-        RAISE EXCEPTION 'Esta conta já está aprovada';
+        RAISE EXCEPTION 'Esta conta já está aprovada'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
     IF NOT v_conta.ativo THEN
-        RAISE EXCEPTION 'Esta conta está desativada; reative-a antes de a aprovar';
+        RAISE EXCEPTION 'Esta conta está desativada; reative-a antes de a aprovar'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
 
     RETURN fn_utilizador_crud(p_operacao => 'UPDATE', p_id => p_id, p_aprovado_por => p_aprovado_por);
@@ -833,7 +1046,8 @@ BEGIN
     IF v_operacao IN ('UPDATE', 'DELETE') THEN
         SELECT count(*) INTO n FROM cliente WHERE id = p_id;
         IF n = 0 THEN
-            RAISE EXCEPTION 'O cliente % não existe', p_id;
+            RAISE EXCEPTION 'O cliente % não existe', p_id
+                USING ERRCODE = 'no_data_found';
         END IF;
     END IF;
 
@@ -844,7 +1058,8 @@ BEGIN
 
         SELECT count(*) INTO n FROM cliente WHERE nif = p_nif AND id IS DISTINCT FROM p_id;
         IF n > 0 THEN
-            RAISE EXCEPTION 'Já existe um cliente com o NIF %', p_nif;
+            RAISE EXCEPTION 'Já existe um cliente com o NIF %', p_nif
+                USING ERRCODE = 'unique_violation';
         END IF;
     END IF;
 
@@ -918,7 +1133,8 @@ BEGIN
     IF v_operacao IN ('UPDATE', 'DELETE') THEN
         SELECT count(*) INTO n FROM etapa_trabalho WHERE id = p_id;
         IF n = 0 THEN
-            RAISE EXCEPTION 'A etapa de trabalho % não existe', p_id;
+            RAISE EXCEPTION 'A etapa de trabalho % não existe', p_id
+                USING ERRCODE = 'no_data_found';
         END IF;
     END IF;
 
@@ -933,7 +1149,8 @@ BEGIN
     IF v_operacao = 'CREATE' THEN
         SELECT count(*) INTO n FROM trabalho WHERE id = p_trabalho_id AND eliminado_em IS NULL;
         IF n = 0 THEN
-            RAISE EXCEPTION 'O trabalho % não existe', p_trabalho_id;
+            RAISE EXCEPTION 'O trabalho % não existe', p_trabalho_id
+                USING ERRCODE = 'no_data_found';
         END IF;
 
         v_nome := p_nome;
@@ -970,7 +1187,8 @@ BEGIN
     ELSIF v_operacao = 'DELETE' THEN
         SELECT data_inicio INTO v_inicio FROM etapa_trabalho WHERE id = p_id;
         IF v_inicio IS NOT NULL THEN
-            RAISE EXCEPTION 'Só é possível eliminar etapas que ainda não foram iniciadas';
+            RAISE EXCEPTION 'Só é possível eliminar etapas que ainda não foram iniciadas'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
         END IF;
 
         DELETE FROM etapa_trabalho WHERE id = p_id;
@@ -1035,7 +1253,8 @@ BEGIN
     SELECT count(*) INTO n FROM alteracao_cliente
     WHERE cliente_id = p_cliente_id AND estado = 'pendente';
     IF n > 0 THEN
-        RAISE EXCEPTION 'Já existe um pedido de alteração à espera de aprovação';
+        RAISE EXCEPTION 'Já existe um pedido de alteração à espera de aprovação'
+            USING ERRCODE = 'unique_violation';
     END IF;
 
     INSERT INTO alteracao_cliente(cliente_id, pedido_por, nome, morada_faturacao, email, telefone)
@@ -1063,9 +1282,14 @@ DECLARE
     v_pedido alteracao_cliente%ROWTYPE;
     n        integer;
 BEGIN
-    SELECT * INTO v_pedido FROM alteracao_cliente WHERE id = p_id AND estado = 'pendente';
+    SELECT * INTO v_pedido FROM alteracao_cliente WHERE id = p_id;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'O pedido de alteração % não existe ou já foi decidido', p_id;
+        RAISE EXCEPTION 'O pedido de alteração % não existe', p_id
+            USING ERRCODE = 'no_data_found';
+    END IF;
+    IF v_pedido.estado <> 'pendente' THEN
+        RAISE EXCEPTION 'O pedido de alteração % já foi decidido', p_id
+            USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
 
     SELECT count(*) INTO n
@@ -1127,7 +1351,8 @@ BEGIN
     IF v_operacao IN ('UPDATE', 'DELETE') THEN
         SELECT count(*) INTO n FROM estado_ordem WHERE id = p_id;
         IF n = 0 THEN
-            RAISE EXCEPTION 'O estado % não existe', p_id;
+            RAISE EXCEPTION 'O estado % não existe', p_id
+                USING ERRCODE = 'no_data_found';
         END IF;
     END IF;
 
@@ -1138,7 +1363,8 @@ BEGIN
 
         SELECT count(*) INTO n FROM estado_ordem WHERE designacao = p_designacao;
         IF n > 0 THEN
-            RAISE EXCEPTION 'Já existe o estado %', p_designacao;
+            RAISE EXCEPTION 'Já existe o estado %', p_designacao
+                USING ERRCODE = 'unique_violation';
         END IF;
 
         INSERT INTO estado_ordem(designacao) VALUES (p_designacao)
@@ -1154,7 +1380,8 @@ BEGIN
         -- a tabela não tem ativo nem eliminado_em: só se apaga se não estiver em uso
         SELECT count(*) INTO n FROM ordem_trabalho WHERE estado_ordem_id = p_id;
         IF n > 0 THEN
-            RAISE EXCEPTION 'O estado % está atribuído a ordens de trabalho', p_id;
+            RAISE EXCEPTION 'O estado % está atribuído a ordens de trabalho', p_id
+                USING ERRCODE = 'object_in_use';
         END IF;
 
         DELETE FROM estado_ordem WHERE id = p_id;
@@ -1205,7 +1432,8 @@ BEGIN
     IF v_operacao IN ('UPDATE', 'DELETE') THEN
         SELECT count(*) INTO n FROM ordem_trabalho WHERE id = p_id AND eliminado_em IS NULL;
         IF n = 0 THEN
-            RAISE EXCEPTION 'A ordem de trabalho % não existe', p_id;
+            RAISE EXCEPTION 'A ordem de trabalho % não existe', p_id
+                USING ERRCODE = 'no_data_found';
         END IF;
     END IF;
 
@@ -1319,7 +1547,8 @@ BEGIN
     IF v_operacao IN ('UPDATE', 'DELETE') THEN
         SELECT count(*) INTO n FROM tipo_trabalho WHERE id = p_id;
         IF n = 0 THEN
-            RAISE EXCEPTION 'O tipo de trabalho % não existe', p_id;
+            RAISE EXCEPTION 'O tipo de trabalho % não existe', p_id
+                USING ERRCODE = 'no_data_found';
         END IF;
     END IF;
 
@@ -1327,7 +1556,8 @@ BEGIN
         SELECT count(*) INTO n FROM tipo_trabalho
         WHERE nome = p_nome AND id IS DISTINCT FROM p_id;
         IF n > 0 THEN
-            RAISE EXCEPTION 'Já existe o tipo de trabalho %', p_nome;
+            RAISE EXCEPTION 'Já existe o tipo de trabalho %', p_nome
+                USING ERRCODE = 'unique_violation';
         END IF;
     END IF;
 
@@ -1360,6 +1590,72 @@ END;
 $BODY$;
 
 
+-- (origem: crud/crud_etapa.sql)
+-- Em UPDATE, os parâmetros a NULL mantêm o valor atual.
+-- DELETE desativa a etapa; UPDATE com p_ativa = TRUE reativa-a.
+CREATE OR REPLACE FUNCTION public.fn_etapa_crud(
+    p_operacao  character varying,
+    p_id        bigint,
+    p_nome      character varying DEFAULT NULL,
+    p_descricao text              DEFAULT NULL,
+    p_ativa     boolean           DEFAULT NULL)
+RETURNS bigint
+LANGUAGE 'plpgsql'
+AS $BODY$
+DECLARE
+    v_operacao character varying := upper(p_operacao);
+    v_id       bigint;
+    n          integer;
+BEGIN
+    IF v_operacao IN ('UPDATE', 'DELETE') THEN
+        SELECT count(*) INTO n FROM etapa WHERE id = p_id;
+        IF n = 0 THEN
+            RAISE EXCEPTION 'A etapa % não existe', p_id
+                USING ERRCODE = 'no_data_found';
+        END IF;
+    END IF;
+
+    IF v_operacao IN ('CREATE', 'UPDATE') THEN
+        IF (v_operacao = 'CREATE' AND p_nome IS NULL)
+           OR (p_nome IS NOT NULL AND trim(p_nome) = '') THEN
+            RAISE EXCEPTION 'Tem de indicar o nome da etapa';
+        END IF;
+
+        IF p_nome IS NOT NULL THEN
+            SELECT count(*) INTO n FROM etapa
+            WHERE nome = p_nome
+              AND (v_operacao = 'CREATE' OR id IS DISTINCT FROM p_id);
+            IF n > 0 THEN
+                RAISE EXCEPTION 'Já existe uma etapa com o nome %', p_nome
+                    USING ERRCODE = 'unique_violation';
+            END IF;
+        END IF;
+    END IF;
+
+    IF v_operacao = 'CREATE' THEN
+        INSERT INTO etapa(nome, descricao) VALUES (p_nome, p_descricao)
+        RETURNING id INTO v_id;
+
+    ELSIF v_operacao = 'UPDATE' THEN
+        UPDATE etapa
+        SET nome      = COALESCE(p_nome, nome),
+            descricao = COALESCE(p_descricao, descricao),
+            ativa     = COALESCE(p_ativa, ativa)
+        WHERE id = p_id;
+        v_id := p_id;
+
+    ELSIF v_operacao = 'DELETE' THEN
+        UPDATE etapa SET ativa = FALSE WHERE id = p_id;
+        v_id := p_id;
+
+    ELSE
+        RAISE EXCEPTION 'Operação inválida: % (use CREATE, UPDATE ou DELETE)', p_operacao;
+    END IF;
+
+    RETURN v_id;
+END;
+$BODY$;
+
 -- (origem: crud/crud_tipo_trabalho_trabalho.sql)
 -- p_dentes é a lista de dentes (números FDI); em UPDATE substitui a lista anterior.
 -- No CREATE são copiadas as etapas configuradas para o tipo de trabalho.
@@ -1384,7 +1680,8 @@ BEGIN
     IF v_operacao IN ('UPDATE', 'DELETE') THEN
         SELECT count(*) INTO n FROM trabalho WHERE id = p_id AND eliminado_em IS NULL;
         IF n = 0 THEN
-            RAISE EXCEPTION 'O trabalho % não existe', p_id;
+            RAISE EXCEPTION 'O trabalho % não existe', p_id
+                USING ERRCODE = 'no_data_found';
         END IF;
     END IF;
 
@@ -1400,7 +1697,8 @@ BEGIN
         SELECT count(*) INTO n FROM ordem_trabalho
         WHERE id = p_ordem_trabalho_id AND eliminado_em IS NULL;
         IF n = 0 THEN
-            RAISE EXCEPTION 'A ordem de trabalho % não existe', p_ordem_trabalho_id;
+            RAISE EXCEPTION 'A ordem de trabalho % não existe', p_ordem_trabalho_id
+                USING ERRCODE = 'no_data_found';
         END IF;
 
         SELECT count(*) INTO n FROM tipo_trabalho WHERE id = p_tipo_trabalho_id AND ativo;
@@ -1457,15 +1755,170 @@ END;
 $BODY$;
 
 
+-- ---------------------------------------------------------------------
+-- Comunicação: comentários e ficheiros
+-- ---------------------------------------------------------------------
+
+-- Comentário de uma ordem (p_ordem_trabalho_id: a clínica vê-o) ou de um trabalho
+-- (p_trabalho_id: nota interna do laboratório). Indica-se um dos dois, nunca os dois.
+-- Em UPDATE só muda o conteúdo (o trigger preenche data_edicao). DELETE é lógico: preenche eliminado_em.
+CREATE OR REPLACE FUNCTION public.fn_comentario_crud(
+    p_operacao          character varying,
+    p_id                bigint,
+    p_ordem_trabalho_id bigint  DEFAULT NULL,
+    p_trabalho_id       bigint  DEFAULT NULL,
+    p_utilizador_id     bigint  DEFAULT NULL,
+    p_conteudo          text    DEFAULT NULL)
+RETURNS bigint
+LANGUAGE 'plpgsql'
+AS $BODY$
+DECLARE
+    v_operacao character varying := upper(p_operacao);
+    v_id       bigint;
+    n          integer;
+BEGIN
+    IF v_operacao IN ('UPDATE', 'DELETE') THEN
+        SELECT count(*) INTO n FROM comentario WHERE id = p_id AND eliminado_em IS NULL;
+        IF n = 0 THEN
+            RAISE EXCEPTION 'O comentário % não existe', p_id
+                USING ERRCODE = 'no_data_found';
+        END IF;
+    END IF;
+
+    IF v_operacao IN ('CREATE', 'UPDATE') AND p_conteudo IS NOT NULL AND trim(p_conteudo) = '' THEN
+        RAISE EXCEPTION 'O comentário não pode estar vazio';
+    END IF;
+
+    IF v_operacao = 'CREATE' THEN
+        IF p_conteudo IS NULL OR p_utilizador_id IS NULL THEN
+            RAISE EXCEPTION 'Tem de indicar o autor e o conteúdo do comentário';
+        END IF;
+
+        IF p_ordem_trabalho_id IS NOT NULL THEN
+            SELECT count(*) INTO n FROM ordem_trabalho
+            WHERE id = p_ordem_trabalho_id AND eliminado_em IS NULL;
+            IF n = 0 THEN
+                RAISE EXCEPTION 'A ordem de trabalho % não existe', p_ordem_trabalho_id
+                    USING ERRCODE = 'no_data_found';
+            END IF;
+        END IF;
+
+        IF p_trabalho_id IS NOT NULL THEN
+            SELECT count(*) INTO n FROM trabalho WHERE id = p_trabalho_id AND eliminado_em IS NULL;
+            IF n = 0 THEN
+                RAISE EXCEPTION 'O trabalho % não existe', p_trabalho_id
+                    USING ERRCODE = 'no_data_found';
+            END IF;
+        END IF;
+
+        -- ordem ou trabalho, nunca os dois (regra ck_comentario_associacao da tabela)
+        INSERT INTO comentario(ordem_trabalho_id, trabalho_id, utilizador_id, conteudo)
+        VALUES (p_ordem_trabalho_id, p_trabalho_id, p_utilizador_id, p_conteudo)
+        RETURNING id INTO v_id;
+
+    ELSIF v_operacao = 'UPDATE' THEN
+        UPDATE comentario SET conteudo = COALESCE(p_conteudo, conteudo) WHERE id = p_id;
+        v_id := p_id;
+
+    ELSIF v_operacao = 'DELETE' THEN
+        UPDATE comentario SET eliminado_em = now() WHERE id = p_id;
+        v_id := p_id;
+
+    ELSE
+        RAISE EXCEPTION 'Operação inválida: % (use CREATE, UPDATE ou DELETE)', p_operacao;
+    END IF;
+
+    RETURN v_id;
+END;
+$BODY$;
+
+
+-- Ficheiro de uma ordem (a clínica vê-o) ou de um trabalho (interno do laboratório).
+-- O ficheiro em si fica guardado pela API; aqui guarda-se o nome original e a localizacao.
+-- Só tem CREATE e DELETE (lógico: preenche eliminado_em).
+CREATE OR REPLACE FUNCTION public.fn_ficheiro_crud(
+    p_operacao          character varying,
+    p_id                bigint,
+    p_tipo_ficheiro_id  bigint            DEFAULT NULL,
+    p_ordem_trabalho_id bigint            DEFAULT NULL,
+    p_trabalho_id       bigint            DEFAULT NULL,
+    p_carregado_por     bigint            DEFAULT NULL,
+    p_nome              character varying DEFAULT NULL,
+    p_localizacao       text              DEFAULT NULL)
+RETURNS bigint
+LANGUAGE 'plpgsql'
+AS $BODY$
+DECLARE
+    v_operacao character varying := upper(p_operacao);
+    v_id       bigint;
+    n          integer;
+BEGIN
+    IF v_operacao = 'CREATE' THEN
+        IF p_tipo_ficheiro_id IS NULL OR p_carregado_por IS NULL
+           OR p_nome IS NULL OR p_localizacao IS NULL THEN
+            RAISE EXCEPTION 'Tem de indicar o tipo, quem carrega, o nome e a localização do ficheiro';
+        END IF;
+
+        SELECT count(*) INTO n FROM tipo_ficheiro WHERE id = p_tipo_ficheiro_id;
+        IF n = 0 THEN
+            RAISE EXCEPTION 'O tipo de ficheiro % não existe', p_tipo_ficheiro_id;
+        END IF;
+
+        IF p_ordem_trabalho_id IS NOT NULL THEN
+            SELECT count(*) INTO n FROM ordem_trabalho
+            WHERE id = p_ordem_trabalho_id AND eliminado_em IS NULL;
+            IF n = 0 THEN
+                RAISE EXCEPTION 'A ordem de trabalho % não existe', p_ordem_trabalho_id
+                    USING ERRCODE = 'no_data_found';
+            END IF;
+        END IF;
+
+        IF p_trabalho_id IS NOT NULL THEN
+            SELECT count(*) INTO n FROM trabalho WHERE id = p_trabalho_id AND eliminado_em IS NULL;
+            IF n = 0 THEN
+                RAISE EXCEPTION 'O trabalho % não existe', p_trabalho_id
+                    USING ERRCODE = 'no_data_found';
+            END IF;
+        END IF;
+
+        -- ordem ou trabalho, nunca os dois (regra ck_ficheiro_associacao da tabela)
+        INSERT INTO ficheiro(tipo_ficheiro_id, ordem_trabalho_id, trabalho_id, carregado_por, nome, localizacao)
+        VALUES (p_tipo_ficheiro_id, p_ordem_trabalho_id, p_trabalho_id, p_carregado_por, p_nome, p_localizacao)
+        RETURNING id INTO v_id;
+
+    ELSIF v_operacao = 'DELETE' THEN
+        SELECT count(*) INTO n FROM ficheiro WHERE id = p_id AND eliminado_em IS NULL;
+        IF n = 0 THEN
+            RAISE EXCEPTION 'O ficheiro % não existe', p_id
+                USING ERRCODE = 'no_data_found';
+        END IF;
+        UPDATE ficheiro SET eliminado_em = now() WHERE id = p_id;
+        v_id := p_id;
+
+    ELSE
+        RAISE EXCEPTION 'Operação inválida: % (use CREATE ou DELETE)', p_operacao;
+    END IF;
+
+    RETURN v_id;
+END;
+$BODY$;
+
+
+-- #####################################################################
+-- 04_procedimentos.sql
+-- #####################################################################
+
 -- =====================================================================
--- PARTE 4 — Procedimentos (PL/pgSQL)
+-- ABD — Lab CD (DentalLab) — 04. Procedimentos (PL/pgSQL)
 --
 -- Diferença entre função e procedimento:
 --   * uma FUNÇÃO devolve um valor e chama-se com SELECT (ex.: SELECT fn_cliente_crud(...));
 --   * um PROCEDIMENTO não devolve nada e chama-se com CALL (ex.: CALL pr_aceitar_ordem(...)).
 -- Os procedimentos abaixo são "ações" do dia a dia do laboratório. Por dentro
--- reaproveitam as funções CRUD (parte 3), para valerem as mesmas validações.
+-- reaproveitam as funções CRUD (03_funcoes.sql), para valerem as mesmas validações.
 --
+-- Correr depois de 03_funcoes.sql.
+-- Erros: seguem a regra dos códigos explicada no início do 03_funcoes.sql.
 -- =====================================================================
 
 
@@ -1474,7 +1927,7 @@ $BODY$;
 -- ---------------------------------------------------------------------
 
 -- Guarda quem está a fazer as alterações, para o trigger de auditoria
--- (parte 5) registar o utilizador em registo_auditoria.
+-- (05_triggers.sql) registar o utilizador em registo_auditoria.
 -- O valor só dura até ao fim da transação (terceiro parâmetro do set_config = TRUE).
 -- Exemplo:
 --   BEGIN;
@@ -1549,10 +2002,12 @@ BEGIN
     WHERE o.id = p_ordem_id AND o.eliminado_em IS NULL;
 
     IF v_estado IS NULL THEN
-        RAISE EXCEPTION 'A ordem de trabalho % não existe', p_ordem_id;
+        RAISE EXCEPTION 'A ordem de trabalho % não existe', p_ordem_id
+            USING ERRCODE = 'no_data_found';
     END IF;
     IF v_estado <> 'Em avaliação' THEN
-        RAISE EXCEPTION 'Só se aceitam ordens "Em avaliação" (esta está "%")', v_estado;
+        RAISE EXCEPTION 'Só se aceitam ordens "Em avaliação" (esta está "%")', v_estado
+            USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
     IF p_prazo IS NULL OR p_prazo < current_date THEN
         RAISE EXCEPTION 'Tem de indicar um prazo de entrega a partir de hoje';
@@ -1591,7 +2046,8 @@ DECLARE
 BEGIN
     SELECT count(*) INTO n FROM tipo_trabalho WHERE id = p_tipo_trabalho_id;
     IF n = 0 THEN
-        RAISE EXCEPTION 'O tipo de trabalho % não existe', p_tipo_trabalho_id;
+        RAISE EXCEPTION 'O tipo de trabalho % não existe', p_tipo_trabalho_id
+            USING ERRCODE = 'no_data_found';
     END IF;
 
     IF p_etapas IS NULL OR array_length(p_etapas, 1) IS NULL THEN
@@ -1632,10 +2088,12 @@ BEGIN
     SELECT count(*), max(data_inicio) INTO n, v_inicio
     FROM etapa_trabalho WHERE id = p_etapa_trabalho_id;
     IF n = 0 THEN
-        RAISE EXCEPTION 'A etapa de trabalho % não existe', p_etapa_trabalho_id;
+        RAISE EXCEPTION 'A etapa de trabalho % não existe', p_etapa_trabalho_id
+            USING ERRCODE = 'no_data_found';
     END IF;
     IF v_inicio IS NOT NULL THEN
-        RAISE EXCEPTION 'Esta etapa já foi iniciada';
+        RAISE EXCEPTION 'Esta etapa já foi iniciada'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
 
     CALL pr_definir_utilizador(p_responsavel_id);
@@ -1663,13 +2121,16 @@ DECLARE
 BEGIN
     SELECT * INTO v_etapa FROM etapa_trabalho WHERE id = p_etapa_trabalho_id;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'A etapa de trabalho % não existe', p_etapa_trabalho_id;
+        RAISE EXCEPTION 'A etapa de trabalho % não existe', p_etapa_trabalho_id
+            USING ERRCODE = 'no_data_found';
     END IF;
     IF v_etapa.data_inicio IS NULL THEN
-        RAISE EXCEPTION 'A etapa "%" ainda não foi iniciada', v_etapa.nome;
+        RAISE EXCEPTION 'A etapa "%" ainda não foi iniciada', v_etapa.nome
+            USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
     IF v_etapa.data_conclusao IS NOT NULL THEN
-        RAISE EXCEPTION 'A etapa "%" já está concluída', v_etapa.nome;
+        RAISE EXCEPTION 'A etapa "%" já está concluída', v_etapa.nome
+            USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
 
     CALL pr_definir_utilizador(p_utilizador_id);
@@ -1703,8 +2164,12 @@ END;
 $BODY$;
 
 
+-- #####################################################################
+-- 05_triggers.sql
+-- #####################################################################
+
 -- =====================================================================
--- PARTE 5 — Triggers
+-- ABD — Lab CD (DentalLab) — 05. Triggers
 --
 -- Em PostgreSQL um trigger tem duas partes:
 --   1. uma FUNÇÃO DE TRIGGER (RETURNS trigger), com o código a executar;
@@ -1715,9 +2180,10 @@ $BODY$;
 --
 -- BEFORE: pode alterar NEW antes de gravar (ou cancelar com RAISE EXCEPTION).
 -- AFTER : a linha já está gravada; serve para registar ou mexer noutras tabelas.
+-- Os erros (RAISE EXCEPTION) seguem a regra dos códigos explicada no início do 03_funcoes.sql.
 --
 -- Lista:
---   T1 trg_<tabela>_auditoria                 auditoria de várias tabelas
+--   T1 trg_<tabela>_auditoria                 auditoria de várias tabelas (também os ficheiros)
 --   T2 trg_ordem_trabalho_datas               datas automáticas pelo estado
 --   T3 trg_ordem_trabalho_notificar_estado    avisa a clínica quando o estado muda
 --   T4 trg_ordem_trabalho_notificar_nova      avisa os administradores de uma ordem nova
@@ -1726,6 +2192,7 @@ $BODY$;
 --   T7 trg_etapa_trabalho_atualizar_ordem     o progresso das etapas muda o estado da ordem
 --   T8 trg_comentario_data_edicao             data de edição dos comentários
 --
+-- Correr depois de 04_procedimentos.sql.
 -- =====================================================================
 
 
@@ -1733,7 +2200,7 @@ $BODY$;
 -- T1. Auditoria
 -- Cada INSERT, UPDATE ou DELETE nas tabelas principais fica guardado em
 -- registo_auditoria, com os valores antes e depois (em JSON).
--- O utilizador vem de pr_definir_utilizador (parte 4);
+-- O utilizador vem de pr_definir_utilizador (04_procedimentos.sql);
 -- se não tiver sido definido, fica NULL.
 -- ---------------------------------------------------------------------
 
@@ -1752,6 +2219,14 @@ BEGIN
     END IF;
     IF TG_OP IN ('INSERT', 'UPDATE') THEN
         v_depois := to_jsonb(NEW) - 'password_hash';
+    END IF;
+
+    -- A password mudou (só acontece na tabela utilizador): fica registado que mudou, nunca o hash.
+    -- Sem isto, uma mudança só da password parecia um UPDATE sem alterações e não ficava registada.
+    -- Usa-se to_jsonb(...) ->> 'password_hash' porque as outras tabelas não têm essa coluna (dá NULL).
+    IF TG_OP = 'UPDATE'
+       AND (to_jsonb(OLD) ->> 'password_hash') IS DISTINCT FROM (to_jsonb(NEW) ->> 'password_hash') THEN
+        v_depois := v_depois || jsonb_build_object('password_alterada', TRUE);
     END IF;
 
     -- UPDATE que não mudou nada: não regista
@@ -1806,6 +2281,10 @@ CREATE TRIGGER trg_trabalho_auditoria
 
 CREATE TRIGGER trg_etapa_trabalho_auditoria
     AFTER INSERT OR UPDATE OR DELETE ON etapa_trabalho
+    FOR EACH ROW EXECUTE FUNCTION fn_trg_auditoria();
+
+CREATE TRIGGER trg_ficheiro_auditoria
+    AFTER INSERT OR UPDATE OR DELETE ON ficheiro
     FOR EACH ROW EXECUTE FUNCTION fn_trg_auditoria();
 
 
@@ -1924,7 +2403,8 @@ BEGIN
     WHERE o.id = NEW.ordem_trabalho_id;
 
     IF v_estado IN ('Rejeitado', 'Concluído', 'Entregue') THEN
-        RAISE EXCEPTION 'Não é possível juntar trabalhos a uma ordem no estado "%"', v_estado;
+        RAISE EXCEPTION 'Não é possível juntar trabalhos a uma ordem no estado "%"', v_estado
+            USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
 
     RETURN NEW;
@@ -1959,7 +2439,8 @@ BEGIN
     WHERE t.id = NEW.trabalho_id;
 
     IF v_estado NOT IN ('Por iniciar', 'Em processamento', 'Em prova') THEN
-        RAISE EXCEPTION 'Não é possível começar etapas de uma ordem no estado "%"', v_estado;
+        RAISE EXCEPTION 'Não é possível começar etapas de uma ordem no estado "%"', v_estado
+            USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
 
     -- primeira etapa anterior que ainda não está concluída (se houver)
@@ -1972,7 +2453,8 @@ BEGIN
     LIMIT 1;
 
     IF v_anterior IS NOT NULL THEN
-        RAISE EXCEPTION 'Antes de começar "%" tem de concluir a etapa "%"', NEW.nome, v_anterior;
+        RAISE EXCEPTION 'Antes de começar "%" tem de concluir a etapa "%"', NEW.nome, v_anterior
+            USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
 
     RETURN NEW;
@@ -2063,8 +2545,12 @@ CREATE TRIGGER trg_comentario_data_edicao
     EXECUTE FUNCTION fn_trg_comentario_data_edicao();
 
 
+-- #####################################################################
+-- 06_dados_iniciais.sql
+-- #####################################################################
+
 -- =====================================================================
--- PARTE 6 — Dados iniciais
+-- ABD — Lab CD (DentalLab) — 06. Dados iniciais
 -- Origem: modelofisico.sql. Corre depois dos triggers, por isso a criação
 -- do administrador já fica no registo de auditoria.
 -- =====================================================================
