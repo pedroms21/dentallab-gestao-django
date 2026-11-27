@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block titulo %}Nova ordem{% endblock %}
+{% block conteudo %}
+<h1>Nova ordem de trabalho</h1>
+<form method="post" class="caixa">
+    {% csrf_token %}
+    <h3>Paciente</h3>
+    <label>Médico responsável <input name="medico" required></label>
+    <label>Nome do paciente <input name="paciente"></label>
+    <label>Sexo
+        <select name="sexo">
+            <option value="">—</option><option value="F">F</option><option value="M">M</option>
+        </select>
+    </label>
+    <label>Idade <input name="idade" type="number" min="0" max="130"></label>
+    <label>Observações <textarea name="observacoes"></textarea></label>
+
+    <h3>Trabalho</h3>
+    <label>Tipo de trabalho
+        <select name="tipo_trabalho" required>
+            {% for t in tipos %}<option value="{{ t.id }}">{{ t.nome }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>Natureza
+        <select name="natureza">
+            <option value="FISICO">Físico</option><option value="DIGITAL">Digital</option>
+        </select>
+    </label>
+    <label>Cor (ex.: A2) <input name="cor" maxlength="10"></label>
+    <label>Dentes, numeração FDI (ex.: 11, 21) <input name="dentes" required></label>
+
+    <p><button type="submit">Enviar para avaliação</button></p>
+</form>
+{% endblock %}

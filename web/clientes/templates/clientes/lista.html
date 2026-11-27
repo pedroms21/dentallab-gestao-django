@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block titulo %}Clínicas{% endblock %}
+{% block conteudo %}
+<h1>Clínicas</h1>
+<table>
+    <tr><th>Nome</th><th>NIF</th><th>Morada</th><th>Email</th><th>Telefone</th><th>Ativa</th><th></th></tr>
+    {% for c in clientes %}
+    <tr>
+        <td>{{ c.nome }}</td>
+        <td>{{ c.nif }}</td>
+        <td>{{ c.morada_faturacao|default:"—" }}</td>
+        <td>{{ c.email|default:"—" }}</td>
+        <td>{{ c.telefone|default:"—" }}</td>
+        <td>{{ c.ativo|yesno:"Sim,Não" }}</td>
+        <td>
+            {% if c.ativo %}
+                <form class="linha" method="post" action="{% url 'clientes:desativar' c.id %}">
+                    {% csrf_token %}<button>Desativar</button>
+                </form>
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+</table>
+
+<h2>Pedidos de alteração de dados à espera</h2>
+<table>
+    <tr><th>Clínica</th><th>Pedido por</th><th>Nome</th><th>Morada</th><th>Email</th><th>Telefone</th><th>Decisão</th></tr>
+    {% for p in pedidos %}
+    <tr>
+        <td>{{ p.nome_atual }}</td>
+        <td>{{ p.pedido_por }}</td>
+        <td>{{ p.nome|default:"(igual)" }}</td>
+        <td>{{ p.morada_faturacao|default:"(igual)" }}</td>
+        <td>{{ p.email|default:"(igual)" }}</td>
+        <td>{{ p.telefone|default:"(igual)" }}</td>
+        <td>
+            <form method="post" action="{% url 'clientes:decidir_alteracao' p.id %}">
+                {% csrf_token %}
+                <input name="motivo" placeholder="Motivo (se rejeitar)">
+                <button name="decisao" value="aprovar">Aprovar</button>
+                <button name="decisao" value="rejeitar">Rejeitar</button>
+            </form>
+        </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="7" class="cinzento">Não há pedidos à espera.</td></tr>
+    {% endfor %}
+</table>
+
+<h2>Nova clínica</h2>
+<form method="post" class="caixa">
+    {% csrf_token %}
+    <label>Nome <input name="nome" required></label>
+    <label>NIF <input name="nif" required maxlength="9"></label>
+    <label>Morada de faturação <input name="morada_faturacao"></label>
+    <label>Email <input name="email" type="email"></label>
+    <label>Telefone <input name="telefone"></label>
+    <p><button type="submit">Criar</button></p>
+</form>
+{% endblock %}

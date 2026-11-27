@@ -1,0 +1,8 @@
+# ambiente virtual do Python
+.venv/
+__pycache__/
+*.pyc
+
+# tem a password da base de dados
+.env
+

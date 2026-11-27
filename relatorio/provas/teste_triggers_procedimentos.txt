@@ -1,0 +1,19 @@
+$ psql -d abd_lab_cd_prova -f sql/testes/teste_triggers_procedimentos.sql
+NOTICE:  0. Preparação feita (admin 1, colaborador 2, clínica 3, tipo 1)
+NOTICE:  1. [T4] Ordem 1 criada. Notificações para o admin: 1 (esperado: 1)
+NOTICE:  2. Trabalho 1 criado com 3 etapas (esperado: 3)
+NOTICE:  2b. [T6] Erro esperado: Não é possível começar etapas de uma ordem no estado "Em avaliação"
+NOTICE:  3. Erro esperado: Tem de indicar um prazo de entrega a partir de hoje
+NOTICE:  4. [T3] Estado: "Por iniciar", prazo 2026-11-16. Notificações para a clínica: 1 (esperado: 1)
+NOTICE:  5. [T6] Erro esperado: Antes de começar "Etapa B" tem de concluir a etapa "Etapa A"
+NOTICE:  6. [T7/T2] Estado: "Em processamento", data de início preenchida: t (esperado: true)
+NOTICE:  7. Erro esperado: A etapa "Etapa C" ainda não foi iniciada
+NOTICE:  8. [T7/T2] Estado: "Concluído" (esperado: Concluído), data de conclusão preenchida: t
+NOTICE:  9. [T5] Erro esperado: Não é possível juntar trabalhos a uma ordem no estado "Concluído"
+NOTICE:  10. Erro esperado: Tem de indicar o motivo para o estado "Em espera"
+NOTICE:  11. [T2] Estado: "Entregue", data de entrega preenchida: t (esperado: true)
+NOTICE:  12. [T1] Registos de auditoria da ordem: 5 (esperado: 5 = criação + 4 mudanças de estado)
+NOTICE:      [T1] Registos com password_hash: 0 (esperado: 0)
+NOTICE:  13. [T8] Data de edição preenchida: t (esperado: true)
+NOTICE:  14. Notificações por ler da clínica: 0 (esperado: 0)
+NOTICE:  Teste terminado sem problemas.

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block titulo %}Trabalho {{ trabalho.id }}{% endblock %}
+{% block conteudo %}
+<h1>Trabalho n.º {{ trabalho.id }} — {{ trabalho.tipo_trabalho }}</h1>
+<p>Ordem <a href="{% url 'ordens:detalhe' trabalho.ordem_trabalho_id %}">n.º {{ trabalho.ordem_trabalho_id }}</a> ·
+   {{ trabalho.natureza }} · cor {{ trabalho.cor|default:"—" }} · dentes {{ trabalho.dentes|join:", " }}</p>
+
+<h2>Etapas</h2>
+<table>
+    <tr><th>#</th><th>Etapa</th><th>Estado</th><th>Responsável</th><th>Início</th><th>Conclusão</th><th></th></tr>
+    {% for e in etapas %}
+    <tr>
+        <td>{{ e.ordem }}</td>
+        <td>{{ e.nome }}</td>
+        <td>{{ e.estado }}</td>
+        <td>{{ e.responsavel|default:"—" }}</td>
+        <td>{{ e.data_inicio|date:"d/m/Y H:i"|default:"—" }}</td>
+        <td>{{ e.data_conclusao|date:"d/m/Y H:i"|default:"—" }}</td>
+        <td>
+            {% if e.estado == "Por iniciar" %}
+                <form class="linha" method="post" action="{% url 'producao:iniciar_etapa' e.id %}">
+                    {% csrf_token %}<button>Iniciar</button>
+                </form>
+            {% elif e.estado == "Em curso" %}
+                <form class="linha" method="post" action="{% url 'producao:concluir_etapa' e.id %}">
+                    {% csrf_token %}<button>Concluir</button>
+                </form>
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+</table>
+<p class="cinzento">As etapas fazem-se por ordem (trigger T6). Ao concluir a última etapa,
+   a ordem passa sozinha a "Concluído" (trigger T7).</p>
+{% endblock %}

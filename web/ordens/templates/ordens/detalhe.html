@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block titulo %}Ordem {{ ordem.id }}{% endblock %}
+{% block conteudo %}
+<h1>Ordem n.º {{ ordem.id }} — {{ ordem.estado }}</h1>
+
+<table>
+    <tr><th>Clínica</th><td>{{ ordem.cliente }}</td></tr>
+    <tr><th>Criada por</th><td>{{ ordem.criado_por }} em {{ ordem.data_criacao|date:"d/m/Y H:i" }}</td></tr>
+    <tr><th>Médico</th><td>{{ ordem.nome_medico_responsavel }}</td></tr>
+    <tr><th>Paciente</th><td>{{ ordem.nome_paciente|default:"—" }} {{ ordem.sexo_paciente|default:"" }} {{ ordem.idade_paciente|default:"" }}</td></tr>
+    <tr><th>Aceite por</th><td>{{ ordem.aceite_por|default:"—" }} {{ ordem.data_aceitacao|date:"d/m/Y H:i" }}</td></tr>
+    <tr><th>Prazo de entrega</th><td>{{ ordem.prazo_entrega|date:"d/m/Y"|default:"—" }}</td></tr>
+    <tr><th>Início / conclusão / entrega</th>
+        <td>{{ ordem.data_inicio|date:"d/m/Y H:i"|default:"—" }} /
+            {{ ordem.data_conclusao|date:"d/m/Y H:i"|default:"—" }} /
+            {{ ordem.data_entrega|date:"d/m/Y H:i"|default:"—" }}</td></tr>
+    {% if ordem.motivo_espera %}<tr><th>Motivo de espera</th><td>{{ ordem.motivo_espera }}</td></tr>{% endif %}
+    {% if ordem.motivo_rejeicao %}<tr><th>Motivo de rejeição</th><td>{{ ordem.motivo_rejeicao }}</td></tr>{% endif %}
+    <tr><th>Observações</th><td>{{ ordem.observacoes|default:"—" }}</td></tr>
+</table>
+
+<h2>Trabalhos</h2>
+<table>
+    <tr><th>N.º</th><th>Tipo</th><th>Natureza</th><th>Cor</th><th>Dentes</th><th>Etapa atual</th></tr>
+    {% for t in trabalhos %}
+    <tr>
+        <td>{% if do_laboratorio %}<a href="{% url 'producao:detalhe' t.id %}">{{ t.id }}</a>{% else %}{{ t.id }}{% endif %}</td>
+        <td>{{ t.tipo_trabalho }}</td>
+        <td>{{ t.natureza }}</td>
+        <td>{{ t.cor|default:"—" }}</td>
+        <td>{{ t.dentes|join:", " }}</td>
+        <td>{{ t.etapa_atual|default:"Concluído" }}</td>
+    </tr>
+    {% endfor %}
+</table>
+
+{% if do_laboratorio %}
+    {% if ordem.estado == "Em avaliação" %}
+    <form method="post" action="{% url 'ordens:aceitar' ordem.id %}" class="caixa">
+        {% csrf_token %}
+        <strong>Aceitar a ordem</strong> (procedimento pr_aceitar_ordem)
+        <label>Prazo de entrega <input type="date" name="prazo" required></label>
+        <p><button type="submit">Aceitar</button></p>
+    </form>
+    {% endif %}
+
+    <form method="post" action="{% url 'ordens:mudar_estado' ordem.id %}" class="caixa">
+        {% csrf_token %}
+        <strong>Mudar o estado</strong> (procedimento pr_mudar_estado_ordem)
+        <label>Novo estado
+            <select name="estado">
+                {% for e in estados %}<option {% if e.designacao == ordem.estado %}selected{% endif %}>{{ e.designacao }}</option>{% endfor %}
+            </select>
+        </label>
+        <label>Motivo (obrigatório em "Em espera" e "Rejeitado") <input name="motivo"></label>
+        <p><button type="submit">Mudar</button></p>
+    </form>
+{% endif %}
+{% endblock %}

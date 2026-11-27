@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<title>Relatório Ficha 8 — ABD — Lab CD</title>
+<!--
+  Texto do relatório (pode ser editado à vontade).
+  A marca PROVA (entre chavetas duplas, na secção 2) é substituída pelo gerar_relatorio.py
+  pelo ficheiro com esse nome na pasta relatorio/provas/.
+  Para gerar o PDF:  python relatorio/gerar_relatorio.py
+-->
+<style>
+  @page { size: A4; margin: 12mm 15mm 14mm 15mm;
+          @bottom-right { content: "Pág. " counter(page) " de " counter(pages); font: 8.5pt Georgia, serif; color: #666; }
+          @bottom-left  { content: "ABD 2026/27 · Ficha 8 · Lab CD"; font: 8.5pt Georgia, serif; color: #666; } }
+  body { font: 9.4pt/1.38 Georgia, "Times New Roman", serif; color: #1d1d1f; }
+  .cabecalho { border-top: 3px solid #1d1d1f; border-bottom: 1px solid #1d1d1f; padding: 2mm 0; font-size: 8.8pt; line-height: 1.5; }
+  h1 { font-size: 17pt; margin: 4mm 0 1mm; }
+  h2 { font-size: 11.5pt; margin: 4.5mm 0 1.5mm; border-bottom: 1px solid #c9c9cf; padding-bottom: 0.8mm; break-after: avoid; }
+  p { margin: 0 0 2mm; text-align: justify; }
+  ul, ol { margin: 0 0 2mm; padding-left: 5.5mm; }
+  li { margin-bottom: 0.6mm; }
+  code { font: 8.4pt Consolas, "Courier New", monospace; background: #f1f1f3; padding: 0 2px; }
+  pre { font: 7.3pt/1.3 Consolas, "Courier New", monospace; white-space: pre-wrap; word-break: break-word;
+        border: 1px solid #d8d8bf; background: #fbfbf4; padding: 2mm 2.5mm; margin: 1mm 0 2mm; break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; margin: 1mm 0 2.5mm; font-size: 8.6pt; }
+  tr { break-inside: avoid; }
+  th, td { border: 1px solid #c9c9cf; padding: 0.8mm 1.8mm; text-align: left; vertical-align: top; }
+  th { background: #ececf0; }
+  table.numeros td { text-align: center; font-size: 9pt; }
+  table.numeros b { font-size: 12pt; display: block; }
+  figure { margin: 1.5mm 0 2mm; text-align: center; break-inside: avoid; }
+  figure img { width: 92mm; border: 1px solid #c9c9cf; }
+  table.apps td, table.apps th { width: 20%; text-align: center; }
+  figcaption { font-size: 8.4pt; color: #444; margin-top: 1mm; }
+</style>
+</head>
+<body>
+
+<div class="cabecalho">
+  <b>Aplicações de Bases de Dados</b> · Tecnologias e Design de Multimédia · 3.º ano, 1.º semestre · 2026/27<br>
+  Docentes: Paulo Tomé, Artur Sousa, Mauro Lima, Tiago Rebelo
+</div>
+
+<h1>Ficha 8 — Relatório</h1>
+<p><b>Projeto:</b> Lab CD — sistema de gestão do Laboratório de Prótese Dentária Catarina Domingos. As clínicas
+fazem ordens de trabalho; o laboratório aceita-as e produz cada trabalho por etapas.<br>
+<b>Grupo:</b> 31512 Joel · 22914 Pedro · 30223 Rodrigo · 30240 Lucas</p>
+
+<h2>1. Ficheiros entregues</h2>
+<table>
+  <tr><th style="width:36%">Ficheiro / pasta</th><th>Conteúdo</th></tr>
+  <tr><td><code>sql/script_completo.sql</code></td><td><b>Exercício 1</b> — script de criação da base de dados</td></tr>
+  <tr><td><code>sql/testes/</code></td><td>testes das funções, procedimentos e triggers (terminam em <code>ROLLBACK</code>, não deixam dados)</td></tr>
+  <tr><td><code>sql/dados_exemplo.sql</code></td><td>dados para experimentar a aplicação (opcional)</td></tr>
+  <tr><td><code>web/</code></td><td><b>Exercício 2</b> — aplicação web em Django</td></tr>
+</table>
+
+<h2>2. Exercício 1 — Script da base de dados (PostgreSQL)</h2>
+<p>O <code>script_completo.sql</code> cria toda a base de dados a partir de uma base de dados vazia. Está dividido em
+seis partes, pela ordem em que os objetos têm de ser criados: <b>1)</b> tabelas e índices; <b>2)</b> vistas
+(<code>vw_…</code>), usadas para ler os dados já com os nomes em vez dos ids; <b>3)</b> funções
+(<code>fn_&lt;entidade&gt;_crud</code>) que criam, alteram e eliminam cada entidade e validam os dados;
+<b>4)</b> procedimentos; <b>5)</b> triggers; <b>6)</b> dados iniciais (cargos, estados das ordens e o administrador).
+Corre numa só transação (<code>BEGIN … COMMIT</code>): se algum comando falhar, nada fica criado.
+Foi executado sem erros em PostgreSQL 18.</p>
+<table class="numeros">
+  <tr><td><b>18</b>tabelas</td><td><b>10</b>vistas</td><td><b>13</b>funções</td><td><b>7</b>procedimentos</td><td><b>16</b>triggers (8 funções de trigger)</td></tr>
+</table>
+<p>As tabelas, as vistas e as funções seguem o modelo de dados das fichas anteriores. O trabalho novo desta ficha são
+os <b>procedimentos</b> (chamados com <code>CALL</code>), que fazem as ações do dia a dia do laboratório usando
+por dentro as funções, e os <b>triggers</b>, que disparam sozinhos quando os dados mudam: registam a auditoria,
+criam notificações, preenchem datas e recusam operações inválidas.</p>
+<table>
+  <tr><th style="width:36%">Procedimento</th><th>O que faz</th></tr>
+  <tr><td><code>pr_definir_utilizador</code></td><td>indica à BD quem está a fazer as alterações (usado pela auditoria)</td></tr>
+  <tr><td><code>pr_aceitar_ordem</code></td><td>aceita uma ordem "Em avaliação", com prazo de entrega</td></tr>
+  <tr><td><code>pr_mudar_estado_ordem</code></td><td>muda o estado de uma ordem; motivo obrigatório em "Em espera" e "Rejeitado"</td></tr>
+  <tr><td><code>pr_definir_etapas_tipo_trabalho</code></td><td>define a lista ordenada de etapas de um tipo de trabalho</td></tr>
+  <tr><td><code>pr_iniciar_etapa</code> / <code>pr_concluir_etapa</code></td><td>avançam a produção de um trabalho</td></tr>
+  <tr><td><code>pr_marcar_notificacoes_lidas</code></td><td>marca as notificações de um utilizador como lidas</td></tr>
+</table>
+<table>
+  <tr><th style="width:5%"></th><th style="width:31%">Trigger</th><th>O que faz</th></tr>
+  <tr><td>T1</td><td><code>trg_&lt;tabela&gt;_auditoria</code> (9 tabelas)</td><td>regista cada INSERT, UPDATE e DELETE em <code>registo_auditoria</code>, com quem fez e os valores antes/depois</td></tr>
+  <tr><td>T2</td><td><code>trg_ordem_trabalho_datas</code></td><td>preenche as datas de início, conclusão e entrega quando o estado da ordem muda</td></tr>
+  <tr><td>T3</td><td><code>trg_ordem_trabalho_notificar_estado</code></td><td>notifica a clínica quando o estado da sua ordem muda</td></tr>
+  <tr><td>T4</td><td><code>trg_ordem_trabalho_notificar_nova</code></td><td>notifica os administradores de uma ordem nova</td></tr>
+  <tr><td>T5</td><td><code>trg_trabalho_validar_ordem</code></td><td>impede juntar trabalhos a ordens rejeitadas, concluídas ou entregues</td></tr>
+  <tr><td>T6</td><td><code>trg_etapa_trabalho_validar_inicio</code></td><td>uma etapa só começa se a ordem estiver aceite e as etapas anteriores concluídas</td></tr>
+  <tr><td>T7</td><td><code>trg_etapa_trabalho_atualizar_ordem</code></td><td>1.ª etapa iniciada → ordem "Em processamento"; última concluída → "Concluído"</td></tr>
+  <tr><td>T8</td><td><code>trg_comentario_data_edicao</code></td><td>preenche a data de edição quando o texto de um comentário muda</td></tr>
+</table>
+<p><b>Prova de execução</b> — resultado do teste <code>sql/testes/teste_triggers_procedimentos.sql</code>
+(os passos "Erro esperado" confirmam que as regras recusam operações inválidas):</p>
+{{PROVA:teste_triggers_procedimentos.txt}}
+
+<h2>3. Exercício 2 — Estrutura da aplicação web em Django</h2>
+<p>O projeto <code>labcd</code> (pasta <code>web/</code>) tem uma app por área do sistema:</p>
+<table class="apps">
+  <tr><th><code>contas</code></th><th><code>clientes</code></th><th><code>ordens</code></th><th><code>producao</code></th><th><code>comunicacao</code></th></tr>
+  <tr><td>login, utilizadores, cargos, aprovação de contas</td><td>clínicas e pedidos de alteração de dados</td>
+      <td>criar, consultar, aceitar e mudar o estado das ordens</td><td>tipos de trabalho, trabalhos e etapas</td>
+      <td>notificações e registo de auditoria</td></tr>
+</table>
+<ul>
+  <li>A base de dados é criada pelo script do Exercício 1. Os models foram gerados com <code>python manage.py inspectdb</code>
+      e têm <code>managed = False</code>: o Django não cria nem altera tabelas (não é preciso <code>migrate</code>).</li>
+  <li><b>Ler com vistas, escrever com funções e procedimentos</b> (ficheiro <code>labcd/bd.py</code>). As regras de negócio
+      ficam na base de dados; a aplicação mostra ao utilizador as mensagens de erro dos triggers e procedimentos.</li>
+  <li>Antes de cada escrita é chamado <code>pr_definir_utilizador</code>, para o trigger de auditoria registar quem fez a alteração.</li>
+  <li>Login com <code>fn_utilizador_login</code> e bcrypt; cada página está limitada aos cargos Administrador, Colaborador ou Cliente.</li>
+</ul>
+<figure>
+  <img src="imagens/07_etapas_erro_trigger.png" alt="Etapas de um trabalho com erro do trigger T6">
+  <figcaption>Figura 1 — Ao tentar começar a etapa 5 antes de concluir a 3, o trigger T6 recusa e a mensagem aparece na aplicação.</figcaption>
+</figure>
+
+<h2>4. Como executar</h2>
+<ol>
+  <li>No pgAdmin, criar a base de dados <code>abd_lab_cd</code> e correr <code>sql/script_completo.sql</code>
+      (opcional: <code>sql/dados_exemplo.sql</code>).</li>
+  <li>Na pasta <code>web/</code>: <code>pip install -r requirements.txt</code>, copiar <code>.env.example</code> para
+      <code>.env</code> (com a password do PostgreSQL) e <code>python manage.py runserver</code> → <code>http://localhost:8000</code>.</li>
+  <li>Contas de teste (depois do passo opcional): <code>admin@dentallab.local</code> / <code>Admin#2026</code>,
+      <code>ana@dentallab.local</code> / <code>Admin#2026</code>, <code>clinica.teste@dentallab.local</code> / <code>Clinica#2026</code>.</li>
+</ol>
+
+</body>
+</html>

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titulo %}Notificações{% endblock %}
+{% block conteudo %}
+<h1>Notificações</h1>
+<form method="post" action="{% url 'comunicacao:marcar_lidas' %}">
+    {% csrf_token %}<button>Marcar todas como lidas</button>
+</form>
+<br>
+<table>
+    <tr><th>Data</th><th>Mensagem</th><th>Ordem</th><th>Lida</th></tr>
+    {% for n in notificacoes %}
+    <tr {% if not n.data_leitura %}style="font-weight: bold"{% endif %}>
+        <td>{{ n.data_criacao|date:"d/m/Y H:i" }}</td>
+        <td>{{ n.mensagem }}</td>
+        <td>{% if n.ordem_trabalho_id %}<a href="{% url 'ordens:detalhe' n.ordem_trabalho_id %}">{{ n.ordem_trabalho_id }}</a>{% endif %}</td>
+        <td>{{ n.data_leitura|date:"d/m/Y H:i"|default:"Não" }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="4" class="cinzento">Não tem notificações.</td></tr>
+    {% endfor %}
+</table>
+{% endblock %}

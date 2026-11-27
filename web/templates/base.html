@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="utf-8">
+    <title>{% block titulo %}Lab CD{% endblock %} · Lab CD</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 0; background: #f5f6f8; color: #222; }
+        header { background: #1f4e79; color: white; padding: 10px 24px; display: flex; gap: 18px; align-items: center; }
+        header a { color: white; text-decoration: none; }
+        header .direita { margin-left: auto; }
+        main { max-width: 1100px; margin: 24px auto; padding: 0 24px; }
+        table { border-collapse: collapse; width: 100%; background: white; margin-bottom: 20px; }
+        th, td { border: 1px solid #ddd; padding: 6px 10px; text-align: left; font-size: 14px; }
+        th { background: #e9eef4; }
+        form.linha { display: inline; }
+        .caixa { background: white; padding: 16px; border: 1px solid #ddd; margin-bottom: 20px; }
+        .caixa label { display: block; margin-top: 8px; }
+        .msg { padding: 10px; margin-bottom: 12px; border-radius: 4px; }
+        .msg.success { background: #dff0d8; }
+        .msg.error { background: #f2dede; }
+        .cinzento { color: #888; }
+    </style>
+</head>
+<body>
+<header>
+    <strong><a href="{% url 'inicio' %}">Lab CD</a></strong>
+    {% if utilizador %}
+        <a href="{% url 'ordens:lista' %}">Ordens</a>
+        {% if utilizador.cargo != "Cliente" %}
+            <a href="{% url 'producao:lista' %}">Produção</a>
+            <a href="{% url 'producao:tipos' %}">Tipos de trabalho</a>
+        {% endif %}
+        {% if utilizador.cargo == "Administrador" %}
+            <a href="{% url 'clientes:lista' %}">Clínicas</a>
+            <a href="{% url 'contas:lista' %}">Utilizadores</a>
+            <a href="{% url 'comunicacao:auditoria' %}">Auditoria</a>
+        {% endif %}
+        <a href="{% url 'comunicacao:notificacoes' %}">Notificações ({{ por_ler }})</a>
+        <span class="direita">{{ utilizador.nome }} ({{ utilizador.cargo }}) · <a href="{% url 'contas:sair' %}">Sair</a></span>
+    {% endif %}
+</header>
+<main>
+    {% for mensagem in messages %}
+        <div class="msg {{ mensagem.tags }}">{{ mensagem }}</div>
+    {% endfor %}
+    {% block conteudo %}{% endblock %}
+</main>
+</body>
+</html>

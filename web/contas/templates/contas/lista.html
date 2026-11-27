@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block titulo %}Utilizadores{% endblock %}
+{% block conteudo %}
+<h1>Utilizadores</h1>
+<table>
+    <tr><th>Nome</th><th>Email</th><th>Cargo</th><th>Clínica</th><th>Estado</th><th></th></tr>
+    {% for u in utilizadores %}
+    <tr>
+        <td>{{ u.nome }}</td>
+        <td>{{ u.email }}</td>
+        <td>{{ u.cargo }}</td>
+        <td>{{ u.cliente|default:"—" }}</td>
+        <td>
+            {% if not u.ativo %}Desativada
+            {% elif not u.data_aprovacao %}<strong>À espera de aprovação</strong>
+            {% else %}Ativa{% endif %}
+        </td>
+        <td>
+            {% if u.ativo and not u.data_aprovacao %}
+                <form class="linha" method="post" action="{% url 'contas:aprovar' u.id %}">
+                    {% csrf_token %}<button>Aprovar</button>
+                </form>
+            {% endif %}
+            {% if u.ativo %}
+                <form class="linha" method="post" action="{% url 'contas:desativar' u.id %}">
+                    {% csrf_token %}<button>Desativar</button>
+                </form>
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+</table>
+{% endblock %}

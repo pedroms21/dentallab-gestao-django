@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block titulo %}Produção{% endblock %}
+{% block conteudo %}
+<h1>Trabalhos</h1>
+<table>
+    <tr><th>N.º</th><th>Ordem</th><th>Tipo</th><th>Natureza</th><th>Cor</th><th>Dentes</th><th>Etapa atual</th></tr>
+    {% for t in trabalhos %}
+    <tr>
+        <td><a href="{% url 'producao:detalhe' t.id %}">{{ t.id }}</a></td>
+        <td><a href="{% url 'ordens:detalhe' t.ordem_trabalho_id %}">{{ t.ordem_trabalho_id }}</a></td>
+        <td>{{ t.tipo_trabalho }}</td>
+        <td>{{ t.natureza }}</td>
+        <td>{{ t.cor|default:"—" }}</td>
+        <td>{{ t.dentes|join:", " }}</td>
+        <td>{{ t.etapa_atual|default:"Concluído" }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="7" class="cinzento">Ainda não há trabalhos.</td></tr>
+    {% endfor %}
+</table>
+{% endblock %}

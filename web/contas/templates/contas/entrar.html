@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titulo %}Entrar{% endblock %}
+{% block conteudo %}
+<h1>Entrar</h1>
+<form method="post" class="caixa" style="max-width: 360px">
+    {% csrf_token %}
+    <label>Email <input type="email" name="email" required autofocus></label>
+    <label>Password <input type="password" name="password" required></label>
+    <p><button type="submit">Entrar</button></p>
+</form>
+<p class="cinzento">Contas de teste: admin@dentallab.local / Admin#2026 ·
+   ana@dentallab.local / Admin#2026 · clinica.teste@dentallab.local / Clinica#2026</p>
+{% endblock %}
