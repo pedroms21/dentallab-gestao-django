@@ -2,20 +2,27 @@
 {% block titulo %}Auditoria{% endblock %}
 {% block conteudo %}
 <h1>Registo de auditoria</h1>
-<p class="cinzento">Escrito pelo trigger T1 sempre que há INSERT, UPDATE ou DELETE nas tabelas principais.
-   Num UPDATE mostram-se só os campos que mudaram.</p>
+<p class="cinzento"><p class="cinzento">Histórico das alterações registadas no sistema.</p></p>
 <table>
-    <tr><th>#</th><th>Data</th><th>Utilizador</th><th>Ação</th><th>Tabela</th><th>Id</th><th>O que mudou</th></tr>
-    {% for r in registos %}
     <tr>
-        <td>{{ r.id }}</td>
-        <td>{{ r.data_hora|date:"d/m/Y H:i:s" }}</td>
-        <td>{{ r.utilizador.nome|default:"—" }}</td>
-        <td>{{ r.acao }}</td>
-        <td>{{ r.entidade_afetada }}</td>
-        <td>{{ r.id_entidade_afetada }}</td>
-        <td><small>{% for a in r.alteracoes %}{{ a }}<br>{% endfor %}</small></td>
-    </tr>
-    {% endfor %}
+    <th>N.º</th>
+    <th>Data e hora</th>
+    <th>Feito por</th>
+    <th>Operação</th>
+    <th>Área</th>
+    <th>Registo</th>
+    <th>Resumo da alteração</th>
+</tr>
+{% for r in registos %}
+<tr>
+    <td>{{ r.id }}</td>
+    <td>{{ r.data_hora|date:"d/m/Y H:i" }}</td>
+    <td>{{ r.utilizador_nome|default:"—" }}</td>
+    <td>{{ r.acao_legivel }}</td>
+    <td>{{ r.tabela_legivel }}</td>
+    <td>{{ r.id_entidade_afetada }}</td>
+    <td><small>{% for a in r.alteracoes %}{{ a }}<br>{% endfor %}</small></td>
+</tr>
+{% endfor %}
 </table>
 {% endblock %}
