@@ -3,7 +3,17 @@
 {% block conteudo %}
 <h1>Clínicas</h1>
 <table>
-    <tr><th>Nome</th><th>NIF</th><th>Morada</th><th>Email</th><th>Telefone</th><th>Ativa</th><th></th></tr>
+    <tr>
+        <th>Nome</th>
+        <th>NIF</th>
+        <th>Morada</th>
+        <th>Email</th>
+        <th>Telefone</th>
+        <th>Estado</th>
+        <th>Trabalhos ativos</th>
+        <th>Ativa</th>
+        <th></th>
+    </tr>
     {% for c in clientes %}
     <tr>
         <td>{{ c.nome }}</td>
@@ -11,6 +21,8 @@
         <td>{{ c.morada_faturacao|default:"—" }}</td>
         <td>{{ c.email|default:"—" }}</td>
         <td>{{ c.telefone|default:"—" }}</td>
+        <td>{{ c.estado|default:"—" }}</td>
+        <td>{{ c.trabalhos_ativos|default:0 }}</td>
         <td>{{ c.ativo|yesno:"Sim,Não" }}</td>
         <td>
             {% if c.ativo %}
