@@ -3,17 +3,103 @@
 {% block conteudo %}
 <h1>Olá, {{ utilizador.nome }}</h1>
 
-<h2>Ordens por estado</h2>
-<table>
-    <tr><th>Estado</th><th>Ordens</th></tr>
-    {% for linha in resumo %}
-        <tr><td>{{ linha.estado }}</td><td>{{ linha.total }}</td></tr>
-    {% empty %}
-        <tr><td colspan="2" class="cinzento">Ainda não há ordens.</td></tr>
-    {% endfor %}
-</table>
+{% if utilizador.cargo == "Administrador" %}
+    <div class="kpi-grid">
+        <a href="{% url 'ordens:lista' %}" class="kpi-card {% if kpis.em_avaliacao %}kpi-alerta{% endif %}">
+            <span class="kpi-titulo">Ordens em avaliação</span>
+            <strong class="kpi-valor">{{ kpis.em_avaliacao }}</strong>
+        </a>
+        <a href="{% url 'ordens:lista' %}" class="kpi-card {% if kpis.prazos_urgentes %}kpi-perigo{% endif %}">
+            <span class="kpi-titulo">Prazos urgentes (3 dias)</span>
+            <strong class="kpi-valor">{{ kpis.prazos_urgentes }}</strong>
+        </a>
+        <a href="{% url 'contas:lista' %}" class="kpi-card {% if kpis.contas_pendentes %}kpi-alerta{% endif %}">
+            <span class="kpi-titulo">Contas por aprovar</span>
+            <strong class="kpi-valor">{{ kpis.contas_pendentes }}</strong>
+        </a>
+        <a href="{% url 'clientes:lista' %}" class="kpi-card {% if kpis.alteracoes_pendentes %}kpi-alerta{% endif %}">
+            <span class="kpi-titulo">Alterações de clínicas</span>
+            <strong class="kpi-valor">{{ kpis.alteracoes_pendentes }}</strong>
+        </a>
+    </div>
 
-{% if utilizador.cargo == "Cliente" %}
-    <p><a href="{% url 'ordens:nova' %}">+ Fazer uma nova ordem</a></p>
+    <div class="dashboard-grid">
+        <div class="caixa">
+            <div class="card-topo">
+                <h2>Ordens por estado</h2>
+                <span class="cinzento">Total: {{ total_ordens }}</span>
+            </div>
+            <table>
+                <tr><th>Estado</th><th>Ordens</th></tr>
+                {% for linha in resumo %}
+                    <tr><td>{{ linha.estado }}</td><td>{{ linha.total }}</td></tr>
+                {% empty %}
+                    <tr><td colspan="2" class="cinzento">Ainda não há ordens.</td></tr>
+                {% endfor %}
+            </table>
+            <div class="resumo-mini">
+                <span>Clínicas ativas: <strong>{{ kpis.clinicas_ativas }}</strong></span>
+                <span>Trabalhos em curso: <strong>{{ kpis.trabalhos_ativos }}</strong></span>
+            </div>
+        </div>
+
+        <div class="caixa">
+            <div class="card-topo">
+                <h2>Próximas entregas</h2>
+                <a href="{% url 'ordens:lista' %}">Ver todas</a>
+            </div>
+            <table>
+                <tr><th>N.º</th><th>Clínica</th><th>Estado</th><th>Prazo</th></tr>
+                {% for o in proximas_entregas %}
+                    <tr>
+                        <td><a href="{% url 'ordens:detalhe' o.id %}">#{{ o.id }}</a></td>
+                        <td>{{ o.cliente }}</td>
+                        <td>{{ o.estado }}</td>
+                        <td>
+                            {{ o.prazo_entrega|date:"d/m/Y" }}
+                            {% if o.atrasada %}<span class="badge-atraso">Atrasada</span>{% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="4" class="cinzento">Sem entregas pendentes com prazo definido.</td></tr>
+                {% endfor %}
+            </table>
+        </div>
+    </div>
+
+    <div class="caixa">
+        <div class="card-topo">
+            <h2>Atividade recente</h2>
+            <a href="{% url 'comunicacao:auditoria' %}">Ver auditoria completa</a>
+        </div>
+        <table>
+            <tr><th>Data</th><th>Utilizador</th><th>Ação</th><th>Tabela</th><th>ID</th></tr>
+            {% for r in ultimas_auditorias %}
+                <tr>
+                    <td>{{ r.data_hora|date:"d/m/Y H:i" }}</td>
+                    <td>{{ r.utilizador_nome|default:"—" }}</td>
+                    <td>{{ r.acao }}</td>
+                    <td>{{ r.entidade_afetada }}</td>
+                    <td>{{ r.id_entidade_afetada|default:"—" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5" class="cinzento">Sem registos de auditoria.</td></tr>
+            {% endfor %}
+        </table>
+    </div>
+{% else %}
+    <h2>Ordens por estado</h2>
+    <table>
+        <tr><th>Estado</th><th>Ordens</th></tr>
+        {% for linha in resumo %}
+            <tr><td>{{ linha.estado }}</td><td>{{ linha.total }}</td></tr>
+        {% empty %}
+            <tr><td colspan="2" class="cinzento">Ainda não há ordens.</td></tr>
+        {% endfor %}
+    </table>
+
+    {% if utilizador.cargo == "Cliente" %}
+        <p><a href="{% url 'ordens:nova' %}">+ Fazer uma nova ordem</a></p>
+    {% endif %}
 {% endif %}
 {% endblock %}
