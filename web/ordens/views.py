@@ -5,37 +5,28 @@ from django.views.decorators.http import require_POST
 
 from labcd.bd import consultar, executar, mensagem_de_erro, vazio_para_none
 from labcd.sessao import LABORATORIO, login_obrigatorio, so_para
-from producao.models import TipoTrabalho
-
-from .models import EstadoOrdem, OrdemTrabalho
 
 
 @login_obrigatorio
 def lista(request):
-    """Ordens de trabalho (vista vw_ordem_trabalho). A clínica só vê as suas."""
     utilizador = request.session["utilizador"]
     if utilizador["cliente_id"]:
         ordens = consultar(
             """SELECT v.* FROM vw_ordem_trabalho v JOIN ordem_trabalho o ON o.id = v.id
                WHERE o.cliente_id = %s ORDER BY v.id DESC""",
-            [utilizador["cliente_id"]])
+            [utilizador["cliente_id"]],
+        )
     else:
         ordens = consultar("SELECT * FROM vw_ordem_trabalho ORDER BY id DESC")
     return render(request, "ordens/lista.html", {"ordens": ordens})
 
 
 def _texto_para_dentes(texto):
-    """'11, 21 22' -> [11, 21, 22]. Os números são validados pela BD (numeração FDI)."""
     return [int(numero) for numero in texto.replace(",", " ").split()]
 
 
 @so_para("Cliente")
 def nova(request):
-    """
-    A clínica faz uma ordem com um trabalho. São duas funções da BD
-    (fn_ordem_trabalho_crud e fn_trabalho_crud) dentro da mesma transação:
-    se a segunda falhar, a ordem também não fica criada.
-    """
     utilizador = request.session["utilizador"]
 
     if request.method == "POST":
@@ -50,15 +41,28 @@ def nova(request):
                            p_nome_medico_responsavel => %s, p_nome_paciente => %s,
                            p_sexo_paciente => %s, p_idade_paciente => %s::smallint,
                            p_observacoes => %s)""",
-                    [utilizador["cliente_id"], utilizador["id"],
-                     vazio_para_none(dados.get("medico")), vazio_para_none(dados.get("paciente")),
-                     vazio_para_none(dados.get("sexo")), idade, vazio_para_none(dados.get("observacoes"))],
-                    utilizador["id"])
+                    [
+                        utilizador["cliente_id"],
+                        utilizador["id"],
+                        vazio_para_none(dados.get("medico")),
+                        vazio_para_none(dados.get("paciente")),
+                        vazio_para_none(dados.get("sexo")),
+                        idade,
+                        vazio_para_none(dados.get("observacoes")),
+                    ],
+                    utilizador["id"],
+                )
                 executar(
                     "SELECT fn_trabalho_crud('CREATE', NULL, %s, %s, %s, %s, %s::smallint[])",
-                    [ordem_id, dados.get("tipo_trabalho"), dados.get("natureza"),
-                     vazio_para_none(dados.get("cor")), dentes],
-                    utilizador["id"])
+                    [
+                        ordem_id,
+                        dados.get("tipo_trabalho"),
+                        dados.get("natureza"),
+                        vazio_para_none(dados.get("cor")),
+                        dentes,
+                    ],
+                    utilizador["id"],
+                )
             messages.success(request, f"Ordem n.º {ordem_id} enviada para avaliação.")
             return redirect("ordens:detalhe", ordem_id=ordem_id)
         except ValueError:
@@ -66,7 +70,7 @@ def nova(request):
         except DatabaseError as erro:
             messages.error(request, mensagem_de_erro(erro))
 
-    tipos = TipoTrabalho.objects.filter(ativo=True).order_by("nome")
+    tipos = consultar("SELECT id, nome FROM tipo_trabalho WHERE ativo = TRUE ORDER BY nome")
     return render(request, "ordens/nova.html", {"tipos": tipos})
 
 
@@ -74,9 +78,10 @@ def nova(request):
 def detalhe(request, ordem_id):
     utilizador = request.session["utilizador"]
 
-    # a clínica só pode abrir as suas ordens (consulta com o model OrdemTrabalho)
-    if utilizador["cliente_id"] and not OrdemTrabalho.objects.filter(
-            id=ordem_id, cliente_id=utilizador["cliente_id"]).exists():
+    if utilizador["cliente_id"] and not consultar(
+        "SELECT 1 FROM ordem_trabalho WHERE id = %s AND cliente_id = %s",
+        [ordem_id, utilizador["cliente_id"]],
+    ):
         messages.error(request, "Ordem não encontrada.")
         return redirect("ordens:lista")
 
@@ -88,7 +93,7 @@ def detalhe(request, ordem_id):
     return render(request, "ordens/detalhe.html", {
         "ordem": linhas[0],
         "trabalhos": consultar("SELECT * FROM vw_trabalho WHERE ordem_trabalho_id = %s ORDER BY id", [ordem_id]),
-        "estados": EstadoOrdem.objects.order_by("id"),
+        "estados": consultar("SELECT id, designacao FROM estado_ordem ORDER BY id"),
         "do_laboratorio": utilizador["cargo"] in LABORATORIO,
     })
 
@@ -96,7 +101,6 @@ def detalhe(request, ordem_id):
 @require_POST
 @so_para(*LABORATORIO)
 def aceitar(request, ordem_id):
-    """Procedimento pr_aceitar_ordem (o trigger T3 avisa a clínica)."""
     eu = request.session["utilizador"]["id"]
     try:
         executar("CALL pr_aceitar_ordem(%s, %s, %s)", [ordem_id, eu, vazio_para_none(request.POST.get("prazo"))], eu)
@@ -109,11 +113,13 @@ def aceitar(request, ordem_id):
 @require_POST
 @so_para(*LABORATORIO)
 def mudar_estado(request, ordem_id):
-    """Procedimento pr_mudar_estado_ordem (os triggers T2 e T3 tratam das datas e do aviso)."""
     eu = request.session["utilizador"]["id"]
     try:
-        executar("CALL pr_mudar_estado_ordem(%s, %s, %s, %s)",
-                 [ordem_id, eu, request.POST.get("estado"), vazio_para_none(request.POST.get("motivo"))], eu)
+        executar(
+            "CALL pr_mudar_estado_ordem(%s, %s, %s, %s)",
+            [ordem_id, eu, request.POST.get("estado"), vazio_para_none(request.POST.get("motivo"))],
+            eu,
+        )
         messages.success(request, "Estado alterado.")
     except DatabaseError as erro:
         messages.error(request, mensagem_de_erro(erro))
