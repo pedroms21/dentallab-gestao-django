@@ -4,10 +4,10 @@
 <h1>Nova encomenda</h1>
 
 <div class="aviso-info">
-    <strong>Regra das encomendas:</strong> cada encomenda é sempre associada a <strong>apenas um paciente</strong>, mas pode incluir <strong>vários trabalhos</strong> para esse mesmo paciente. Após o envio, a encomenda fica em validação pelo laboratório.
+    <strong>Regra das encomendas:</strong> cada encomenda é sempre associada a <strong>apenas um paciente</strong>, mas pode incluir <strong>vários trabalhos</strong> para esse mesmo paciente. Os ficheiros (scans, fotografias, PDF) são adicionados dentro de cada trabalho.
 </div>
 
-<form method="post" class="caixa">
+<form method="post" enctype="multipart/form-data" class="caixa">
     {% csrf_token %}
     <h3>Dados do paciente (1 paciente por encomenda)</h3>
     <label>Médico responsável <input name="medico" required></label>
@@ -18,6 +18,7 @@
         </select>
     </label>
     <label>Idade <input name="idade" type="number" min="0" max="130"></label>
+    <label>Data da próxima consulta <input name="data_proxima_consulta" type="date"></label>
     <label>Observações <textarea name="observacoes"></textarea></label>
 
     <h3>Trabalhos desta encomenda</h3>
@@ -39,6 +40,10 @@
             </label>
             <label>Cor (ex.: A2) <input name="cor" maxlength="10"></label>
             <label>Dentes, numeração FDI (ex.: 11, 21) <input name="dentes" required></label>
+
+            <p class="cinzento" style="margin: 12px 0 6px;">Ficheiros deste trabalho (STL, PLY, OBJ, DCM, ZIP, PNG, JPG, PDF)</p>
+            <div class="fluxo-lista lista-ficheiros-trabalho"></div>
+            <p><button type="button" onclick="adicionarFicheiroTrabalho(this)">+ Adicionar ficheiro a este trabalho</button></p>
         </div>
     </div>
 
@@ -46,12 +51,28 @@
     <p><button type="submit">Enviar encomenda para validação</button></p>
 </form>
 
+<template id="tpl-ficheiro">
+    <div class="passo-fluxo ficheiro-item">
+        <select data-role="tipo-ficheiro" required>
+            {% for tf in tipos_ficheiro %}<option value="{{ tf.id }}">{{ tf.designacao }}</option>{% endfor %}
+        </select>
+        <input type="file" data-role="ficheiro" accept=".stl,.ply,.obj,.dcm,.zip,.png,.jpg,.jpeg,.pdf" required>
+        <button type="button" onclick="removerFicheiro(this)">Remover</button>
+    </div>
+</template>
+
 <script>
 function atualizarNumeracao() {
     const itens = document.querySelectorAll("#lista-trabalhos .trabalho-item");
     itens.forEach((item, idx) => {
         item.querySelector(".trabalho-topo strong").textContent = "Trabalho " + (idx + 1);
         item.querySelector(".btn-remover").style.display = itens.length > 1 ? "inline-block" : "none";
+        item.querySelectorAll('select[data-role="tipo-ficheiro"]').forEach(sel => {
+            sel.name = "tipo_ficheiro_" + idx;
+        });
+        item.querySelectorAll('input[data-role="ficheiro"]').forEach(inp => {
+            inp.name = "ficheiros_" + idx;
+        });
     });
 }
 
@@ -59,6 +80,7 @@ function adicionarTrabalho() {
     const lista = document.getElementById("lista-trabalhos");
     const copia = lista.querySelector(".trabalho-item").cloneNode(true);
     copia.querySelectorAll("input").forEach(input => input.value = "");
+    copia.querySelector(".lista-ficheiros-trabalho").innerHTML = "";
     lista.appendChild(copia);
     atualizarNumeracao();
 }
@@ -70,5 +92,19 @@ function removerTrabalho(botao) {
         atualizarNumeracao();
     }
 }
+
+function adicionarFicheiroTrabalho(botao) {
+    const trabalho = botao.closest(".trabalho-item");
+    const tpl = document.getElementById("tpl-ficheiro");
+    trabalho.querySelector(".lista-ficheiros-trabalho").appendChild(tpl.content.cloneNode(true));
+    atualizarNumeracao();
+}
+
+function removerFicheiro(botao) {
+    botao.closest(".ficheiro-item").remove();
+    atualizarNumeracao();
+}
+
+atualizarNumeracao();
 </script>
 {% endblock %}

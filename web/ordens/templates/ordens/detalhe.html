@@ -8,6 +8,7 @@
     <tr><th>Criada por</th><td>{{ ordem.criado_por }} em {{ ordem.data_criacao|date:"d/m/Y H:i" }}</td></tr>
     <tr><th>Médico</th><td>{{ ordem.nome_medico_responsavel }}</td></tr>
     <tr><th>Paciente</th><td>{{ ordem.nome_paciente|default:"—" }} {{ ordem.sexo_paciente|default:"" }} {{ ordem.idade_paciente|default:"" }}</td></tr>
+    <tr><th>Próxima consulta</th><td>{{ ordem.proxima_consulta|date:"d/m/Y"|default:"—" }}</td></tr>
     <tr><th>Aceite por</th><td>{{ ordem.aceite_por|default:"—" }} {{ ordem.data_aceitacao|date:"d/m/Y H:i" }}</td></tr>
     <tr><th>Prazo de entrega</th><td>{{ ordem.prazo_entrega|date:"d/m/Y"|default:"—" }}</td></tr>
     <tr><th>Início / conclusão / entrega</th>
@@ -21,7 +22,7 @@
 
 <h2>Trabalhos desta encomenda ({{ trabalhos|length }})</h2>
 <table>
-    <tr><th>N.º</th><th>Tipo</th><th>Natureza</th><th>Cor</th><th>Dentes</th><th>Etapa atual</th></tr>
+    <tr><th>N.º</th><th>Tipo</th><th>Natureza</th><th>Cor</th><th>Dentes</th><th>Etapa atual</th><th>Ficheiros</th></tr>
     {% for t in trabalhos %}
     <tr>
         <td>{% if do_laboratorio %}<a href="{% url 'producao:detalhe' t.id %}">{{ t.id }}</a>{% else %}{{ t.id }}{% endif %}</td>
@@ -30,6 +31,16 @@
         <td>{{ t.cor|default:"—" }}</td>
         <td>{{ t.dentes|join:", " }}</td>
         <td>{{ t.etapa_atual|default:"Concluído" }}</td>
+        <td>
+            {% for f in t.ficheiros %}
+                <div>
+                    <a href="{% url 'ordens:descarregar_ficheiro' ordem.id f.id %}">{{ f.nome }}</a>
+                    <small class="cinzento">({{ f.tipo_ficheiro }})</small>
+                </div>
+            {% empty %}
+                <span class="cinzento">—</span>
+            {% endfor %}
+        </td>
     </tr>
     {% endfor %}
 </table>

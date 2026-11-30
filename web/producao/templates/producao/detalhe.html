@@ -2,8 +2,24 @@
 {% block titulo %}Trabalho {{ trabalho.id }}{% endblock %}
 {% block conteudo %}
 <h1>Trabalho n.º {{ trabalho.id }} — {{ trabalho.tipo_trabalho }}</h1>
-<p>Ordem <a href="{% url 'ordens:detalhe' trabalho.ordem_trabalho_id %}">n.º {{ trabalho.ordem_trabalho_id }}</a> ·
+<p>Encomenda <a href="{% url 'ordens:detalhe' trabalho.ordem_trabalho_id %}">n.º {{ trabalho.ordem_trabalho_id }}</a> ·
    {{ trabalho.natureza }} · cor {{ trabalho.cor|default:"—" }} · dentes {{ trabalho.dentes|join:", " }}</p>
+
+<h2>Ficheiros do trabalho ({{ ficheiros|length }})</h2>
+<table>
+    <tr><th>Tipo</th><th>Ficheiro</th><th>Carregado por</th><th>Data</th><th></th></tr>
+    {% for f in ficheiros %}
+    <tr>
+        <td>{{ f.tipo_ficheiro }}</td>
+        <td>{{ f.nome }}</td>
+        <td>{{ f.carregado_por_nome }}</td>
+        <td>{{ f.data_carregamento|date:"d/m/Y H:i" }}</td>
+        <td><a href="{% url 'ordens:descarregar_ficheiro' trabalho.ordem_trabalho_id f.id %}">Descarregar</a></td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5" class="cinzento">Sem ficheiros anexados a este trabalho.</td></tr>
+    {% endfor %}
+</table>
 
 <h2>Etapas</h2>
 <table>
@@ -31,5 +47,5 @@
     {% endfor %}
 </table>
 <p class="cinzento">As etapas fazem-se por ordem (trigger T6). Ao concluir a última etapa,
-   a ordem passa sozinha a "Concluído" (trigger T7).</p>
+   a encomenda passa sozinha a "Concluído" (trigger T7).</p>
 {% endblock %}

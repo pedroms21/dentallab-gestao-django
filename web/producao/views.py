@@ -20,8 +20,21 @@ def detalhe(request, trabalho_id):
         messages.error(request, "Trabalho não encontrado.")
         return redirect("producao:lista")
     etapas = consultar("SELECT * FROM vw_etapa_trabalho WHERE trabalho_id = %s ORDER BY ordem", [trabalho_id])
-    return render(request, "producao/detalhe.html", {"trabalho": trabalho[0], "etapas": etapas})
-
+    ficheiros = consultar(
+        """SELECT f.id, f.nome, f.data_carregamento,
+                  tf.designacao AS tipo_ficheiro, u.nome AS carregado_por_nome
+           FROM ficheiro f
+           JOIN tipo_ficheiro tf ON tf.id = f.tipo_ficheiro_id
+           JOIN utilizador u ON u.id = f.carregado_por
+           WHERE f.trabalho_id = %s AND f.eliminado_em IS NULL
+           ORDER BY f.data_carregamento DESC""",
+        [trabalho_id],
+    )
+    return render(request, "producao/detalhe.html", {
+        "trabalho": trabalho[0],
+        "etapas": etapas,
+        "ficheiros": ficheiros,
+    })
 
 @require_POST
 @so_para(*LABORATORIO)
