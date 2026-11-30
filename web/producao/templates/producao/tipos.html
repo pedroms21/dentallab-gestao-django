@@ -15,4 +15,14 @@
     <tr><td colspan="4" class="cinzento">Ainda não há tipos de trabalho.</td></tr>
     {% endfor %}
 </table>
+
+{% if utilizador.cargo == "Administrador" %}
+<form method="post" action="{% url 'producao:criar_tipo' %}" class="caixa">
+    {% csrf_token %}
+    <strong>Novo tipo de trabalho</strong>
+    <label>Nome <input name="nome" required maxlength="100"></label>
+    <label>Descrição <input name="descricao"></label>
+    <p><button type="submit">Criar tipo de trabalho</button></p>
+</form>
+{% endif %}
 {% endblock %}

@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block titulo %}Etapas e Fluxos{% endblock %}
+{% block conteudo %}
+<h1>Etapas e fluxos de produção</h1>
+
+<h2>Etapas</h2>
+<table>
+    <tr><th>Nome</th><th>Descrição</th><th>Ativa</th><th>Ações</th></tr>
+    {% for e in etapas %}
+    <tr>
+        <td colspan="4" style="padding: 0;">
+            <form method="post" action="{% url 'producao:editar_etapa' e.id %}" class="form-tabela-linha">
+                {% csrf_token %}
+                <input name="nome" value="{{ e.nome }}" required>
+                <input name="descricao" value="{{ e.descricao|default:'' }}" placeholder="Descrição">
+                <label class="chk-inline"><input type="checkbox" name="ativa" {% if e.ativa %}checked{% endif %}> Sim</label>
+                <span class="acoes-linha">
+                    <button type="submit">Guardar</button>
+                    <button type="submit" formaction="{% url 'producao:apagar_etapa' e.id %}" formnovalidate onclick="return confirm('Apagar esta etapa?')">Apagar</button>
+                </span>
+            </form>
+        </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="4" class="cinzento">Ainda não existem etapas.</td></tr>
+    {% endfor %}
+</table>
+
+<form method="post" action="{% url 'producao:criar_etapa' %}" class="caixa">
+    {% csrf_token %}
+    <strong>Nova etapa</strong>
+    <label>Nome <input name="nome" required maxlength="100"></label>
+    <label>Descrição <input name="descricao"></label>
+    <p><button type="submit">Criar etapa</button></p>
+</form>
+
+<h2>Fluxos de etapas (por tipo de trabalho)</h2>
+<table>
+    <tr><th>Tipo de trabalho</th><th>Fluxo (por ordem)</th><th>Ações</th></tr>
+    {% for f in fluxos %}
+    <tr>
+        <td><strong>{{ f.nome }}</strong>{% if f.descricao %}<br><small class="cinzento">{{ f.descricao }}</small>{% endif %}</td>
+        <td>{{ f.etapas_nomes|join:" → "|default:"(sem fluxo definido)" }}</td>
+        <td>
+            <button type="button" data-tipo-id="{{ f.id }}" data-etapas="{{ f.etapas_ids|join:',' }}" onclick="carregarFluxo(this)">Editar</button>
+            {% if f.etapas_ids %}
+            <form class="linha" method="post" action="{% url 'producao:apagar_fluxo' f.id %}" onsubmit="return confirm('Apagar o fluxo deste tipo de trabalho?')">
+                {% csrf_token %}
+                <button type="submit">Apagar fluxo</button>
+            </form>
+            {% endif %}
+        </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="3" class="cinzento">Ainda não há tipos de trabalho.</td></tr>
+    {% endfor %}
+</table>
+
+<form method="post" action="{% url 'producao:guardar_fluxo' %}" class="caixa" id="form-fluxo">
+    {% csrf_token %}
+    <strong id="titulo-form-fluxo">Criar / Editar fluxo de etapas</strong>
+    <label>Tipo de trabalho
+        <select name="tipo_trabalho_id" id="select-tipo-fluxo" onchange="toggleNovoTipo()" required>
+            {% for f in fluxos %}
+                <option value="{{ f.id }}">{{ f.nome }}</option>
+            {% endfor %}
+            <option value="__novo__">+ Criar novo tipo de trabalho...</option>
+        </select>
+    </label>
+
+    <div id="campos-novo-tipo" style="display:none;">
+        <label>Nome do novo tipo <input name="novo_tipo_nome" id="input-novo-tipo"></label>
+        <label>Descrição <input name="novo_tipo_descricao"></label>
+    </div>
+
+    <div class="fluxo-lista" id="lista-passos-fluxo"></div>
+
+    <p>
+        <button type="button" onclick="adicionarPassoFluxo()">+ Adicionar etapa ao fluxo</button>
+        <button type="submit">Guardar fluxo</button>
+    </p>
+</form>
+
+<template id="tpl-passo-fluxo">
+    <div class="passo-fluxo">
+        <span class="passo-num">1.</span>
+        <select name="etapa_id" required>
+            {% for e in etapas_ativas %}
+                <option value="{{ e.id }}">{{ e.nome }}</option>
+            {% endfor %}
+        </select>
+        <button type="button" onclick="moverPasso(this, -1)">↑</button>
+        <button type="button" onclick="moverPasso(this, 1)">↓</button>
+        <button type="button" onclick="removerPasso(this)">Remover</button>
+    </div>
+</template>
+
+<script>
+function toggleNovoTipo() {
+    const sel = document.getElementById("select-tipo-fluxo");
+    const box = document.getElementById("campos-novo-tipo");
+    const inp = document.getElementById("input-novo-tipo");
+    const ehNovo = sel.value === "__novo__";
+    box.style.display = ehNovo ? "block" : "none";
+    inp.required = ehNovo;
+}
+
+function atualizarOrdemPassos() {
+    document.querySelectorAll("#lista-passos-fluxo .passo-fluxo").forEach((el, idx) => {
+        el.querySelector(".passo-num").textContent = (idx + 1) + ".";
+    });
+}
+
+function adicionarPassoFluxo(etapaId) {
+    const tpl = document.getElementById("tpl-passo-fluxo");
+    const clone = tpl.content.cloneNode(true);
+    if (etapaId) {
+        clone.querySelector("select").value = String(etapaId);
+    }
+    document.getElementById("lista-passos-fluxo").appendChild(clone);
+    atualizarOrdemPassos();
+}
+
+function removerPasso(btn) {
+    btn.closest(".passo-fluxo").remove();
+    atualizarOrdemPassos();
+}
+
+function moverPasso(btn, direcao) {
+    const item = btn.closest(".passo-fluxo");
+    const lista = document.getElementById("lista-passos-fluxo");
+    if (direcao === -1 && item.previousElementSibling) {
+        lista.insertBefore(item, item.previousElementSibling);
+    } else if (direcao === 1 && item.nextElementSibling) {
+        lista.insertBefore(item.nextElementSibling, item);
+    }
+    atualizarOrdemPassos();
+}
+
+function carregarFluxo(btn) {
+    const tipoId = btn.dataset.tipoId;
+    const etapasIds = btn.dataset.etapas ? btn.dataset.etapas.split(",") : [];
+    const sel = document.getElementById("select-tipo-fluxo");
+    sel.value = String(tipoId);
+    toggleNovoTipo();
+    const lista = document.getElementById("lista-passos-fluxo");
+    lista.innerHTML = "";
+    if (etapasIds.length) {
+        etapasIds.forEach(id => adicionarPassoFluxo(id));
+    } else {
+        adicionarPassoFluxo();
+    }
+    document.getElementById("form-fluxo").scrollIntoView({ behavior: "smooth" });
+}
+
+toggleNovoTipo();
+adicionarPassoFluxo();
+</script>
+{% endblock %}
