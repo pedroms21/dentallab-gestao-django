@@ -1,24 +1,58 @@
 {% extends "base.html" %}
-{% block titulo %}Ordens{% endblock %}
+{% block titulo %}Encomendas{% endblock %}
 {% block conteudo %}
-<h1>Ordens de trabalho</h1>
+<h1>Encomendas</h1>
 {% if utilizador.cargo == "Cliente" %}
-    <p><a href="{% url 'ordens:nova' %}">+ Nova ordem</a></p>
+    <p><a href="{% url 'ordens:nova' %}">+ Nova encomenda</a></p>
 {% endif %}
 <table>
-    <tr><th>N.º</th><th>Clínica</th><th>Paciente</th><th>Médico</th><th>Estado</th><th>Prazo</th><th>Criada em</th></tr>
+    <tr>
+        <th>N.º</th>
+        <th>Clínica</th>
+        <th>Paciente</th>
+        <th>Médico</th>
+        <th>Trabalhos</th>
+        <th>Estado</th>
+        <th>Prazo</th>
+        <th>Criada em</th>
+        {% if do_laboratorio %}<th>Validação</th>{% endif %}
+    </tr>
     {% for o in ordens %}
     <tr>
         <td><a href="{% url 'ordens:detalhe' o.id %}">{{ o.id }}</a></td>
         <td>{{ o.cliente }}</td>
         <td>{{ o.nome_paciente|default:"—" }}</td>
         <td>{{ o.nome_medico_responsavel }}</td>
+        <td>{{ o.total_trabalhos }}</td>
         <td>{{ o.estado }}</td>
         <td>{{ o.prazo_entrega|date:"d/m/Y"|default:"—" }}</td>
         <td>{{ o.data_criacao|date:"d/m/Y H:i" }}</td>
+        {% if do_laboratorio %}
+        <td>
+            {% if o.estado == "Em avaliação" %}
+                <div class="acoes-validacao">
+                    <form class="linha" method="post" action="{% url 'ordens:aceitar' o.id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="origem" value="lista">
+                        <input type="date" name="prazo" required title="Prazo de entrega">
+                        <button type="submit">Aceitar</button>
+                    </form>
+                    <form class="linha" method="post" action="{% url 'ordens:mudar_estado' o.id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="origem" value="lista">
+                        <input type="hidden" name="estado" value="Rejeitado">
+                        <input name="motivo" placeholder="Motivo da rejeição" required>
+                        <button type="submit">Rejeitar</button>
+                    </form>
+                </div>
+            {% else %}
+                <a href="{% url 'ordens:detalhe' o.id %}">Ver detalhe</a>
+            {% endif %}
+        </td>
+        {% endif %}
     </tr>
     {% empty %}
-    <tr><td colspan="7" class="cinzento">Ainda não há ordens.</td></tr>
+    <tr><td colspan="{% if do_laboratorio %}9{% else %}8{% endif %}" class="cinzento">Ainda não há encomendas.</td></tr>
     {% endfor %}
 </table>
 {% endblock %}

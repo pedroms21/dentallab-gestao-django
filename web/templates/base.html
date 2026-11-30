@@ -34,6 +34,12 @@
         .card-topo a:hover { text-decoration: underline; }
         .resumo-mini { display: flex; gap: 20px; font-size: 14px; color: #444; padding-top: 4px; }
         .badge-atraso { background: #f2dede; color: #a94442; font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 3px; margin-left: 6px; }
+        .aviso-info { background: #e9f2fb; border: 1px solid #b8d4f0; border-left: 4px solid #1f4e79; padding: 12px 14px; margin-bottom: 16px; border-radius: 4px; font-size: 14px; }
+        .trabalho-item { border: 1px solid #ddd; background: #fafbfc; padding: 12px 14px; margin-bottom: 12px; border-radius: 4px; }
+        .trabalho-topo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+        .acoes-validacao { display: flex; flex-direction: column; gap: 6px; }
+        .acoes-validacao form.linha { display: flex; gap: 4px; align-items: center; }
+        .acoes-validacao input { font-size: 12px; padding: 3px 5px; }
         @media (max-width: 820px) {
             .kpi-grid { grid-template-columns: repeat(2, 1fr); }
             .dashboard-grid { grid-template-columns: 1fr; }
@@ -44,7 +50,7 @@
 <header>
     <strong><a href="{% url 'inicio' %}">Lab CD</a></strong>
     {% if utilizador %}
-        <a href="{% url 'ordens:lista' %}">Ordens</a>
+        <a href="{% url 'ordens:lista' %}">Encomendas</a>
         {% if utilizador.cargo != "Cliente" %}
             <a href="{% url 'producao:lista' %}">Produção</a>
             <a href="{% url 'producao:tipos' %}">Tipos de trabalho</a>

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block titulo %}Ordem {{ ordem.id }}{% endblock %}
+{% block titulo %}Encomenda {{ ordem.id }}{% endblock %}
 {% block conteudo %}
-<h1>Ordem n.º {{ ordem.id }} — {{ ordem.estado }}</h1>
+<h1>Encomenda n.º {{ ordem.id }} — {{ ordem.estado }}</h1>
 
 <table>
     <tr><th>Clínica</th><td>{{ ordem.cliente }}</td></tr>
@@ -19,7 +19,7 @@
     <tr><th>Observações</th><td>{{ ordem.observacoes|default:"—" }}</td></tr>
 </table>
 
-<h2>Trabalhos</h2>
+<h2>Trabalhos desta encomenda ({{ trabalhos|length }})</h2>
 <table>
     <tr><th>N.º</th><th>Tipo</th><th>Natureza</th><th>Cor</th><th>Dentes</th><th>Etapa atual</th></tr>
     {% for t in trabalhos %}
@@ -36,17 +36,27 @@
 
 {% if do_laboratorio %}
     {% if ordem.estado == "Em avaliação" %}
-    <form method="post" action="{% url 'ordens:aceitar' ordem.id %}" class="caixa">
-        {% csrf_token %}
-        <strong>Aceitar a ordem</strong> (procedimento pr_aceitar_ordem)
-        <label>Prazo de entrega <input type="date" name="prazo" required></label>
-        <p><button type="submit">Aceitar</button></p>
-    </form>
+    <div class="dashboard-grid">
+        <form method="post" action="{% url 'ordens:aceitar' ordem.id %}" class="caixa">
+            {% csrf_token %}
+            <strong>Aceitar encomenda</strong>
+            <label>Prazo de entrega <input type="date" name="prazo" required></label>
+            <p><button type="submit">Aceitar</button></p>
+        </form>
+
+        <form method="post" action="{% url 'ordens:mudar_estado' ordem.id %}" class="caixa">
+            {% csrf_token %}
+            <input type="hidden" name="estado" value="Rejeitado">
+            <strong>Rejeitar encomenda</strong>
+            <label>Motivo da rejeição <input name="motivo" required></label>
+            <p><button type="submit">Rejeitar</button></p>
+        </form>
+    </div>
     {% endif %}
 
     <form method="post" action="{% url 'ordens:mudar_estado' ordem.id %}" class="caixa">
         {% csrf_token %}
-        <strong>Mudar o estado</strong> (procedimento pr_mudar_estado_ordem)
+        <strong>Mudar o estado</strong>
         <label>Novo estado
             <select name="estado">
                 {% for e in estados %}<option {% if e.designacao == ordem.estado %}selected{% endif %}>{{ e.designacao }}</option>{% endfor %}

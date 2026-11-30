@@ -1,12 +1,17 @@
 {% extends "base.html" %}
-{% block titulo %}Nova ordem{% endblock %}
+{% block titulo %}Nova encomenda{% endblock %}
 {% block conteudo %}
-<h1>Nova ordem de trabalho</h1>
+<h1>Nova encomenda</h1>
+
+<div class="aviso-info">
+    <strong>Regra das encomendas:</strong> cada encomenda é sempre associada a <strong>apenas um paciente</strong>, mas pode incluir <strong>vários trabalhos</strong> para esse mesmo paciente. Após o envio, a encomenda fica em validação pelo laboratório.
+</div>
+
 <form method="post" class="caixa">
     {% csrf_token %}
-    <h3>Paciente</h3>
+    <h3>Dados do paciente (1 paciente por encomenda)</h3>
     <label>Médico responsável <input name="medico" required></label>
-    <label>Nome do paciente <input name="paciente"></label>
+    <label>Nome do paciente <input name="paciente" required></label>
     <label>Sexo
         <select name="sexo">
             <option value="">—</option><option value="F">F</option><option value="M">M</option>
@@ -15,20 +20,55 @@
     <label>Idade <input name="idade" type="number" min="0" max="130"></label>
     <label>Observações <textarea name="observacoes"></textarea></label>
 
-    <h3>Trabalho</h3>
-    <label>Tipo de trabalho
-        <select name="tipo_trabalho" required>
-            {% for t in tipos %}<option value="{{ t.id }}">{{ t.nome }}</option>{% endfor %}
-        </select>
-    </label>
-    <label>Natureza
-        <select name="natureza">
-            <option value="FISICO">Físico</option><option value="DIGITAL">Digital</option>
-        </select>
-    </label>
-    <label>Cor (ex.: A2) <input name="cor" maxlength="10"></label>
-    <label>Dentes, numeração FDI (ex.: 11, 21) <input name="dentes" required></label>
+    <h3>Trabalhos desta encomenda</h3>
+    <div id="lista-trabalhos">
+        <div class="trabalho-item">
+            <div class="trabalho-topo">
+                <strong>Trabalho 1</strong>
+                <button type="button" class="btn-remover" onclick="removerTrabalho(this)" style="display:none;">Remover</button>
+            </div>
+            <label>Tipo de trabalho
+                <select name="tipo_trabalho" required>
+                    {% for t in tipos %}<option value="{{ t.id }}">{{ t.nome }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>Natureza
+                <select name="natureza">
+                    <option value="FISICO">Físico</option><option value="DIGITAL">Digital</option>
+                </select>
+            </label>
+            <label>Cor (ex.: A2) <input name="cor" maxlength="10"></label>
+            <label>Dentes, numeração FDI (ex.: 11, 21) <input name="dentes" required></label>
+        </div>
+    </div>
 
-    <p><button type="submit">Enviar para avaliação</button></p>
+    <p><button type="button" onclick="adicionarTrabalho()">+ Adicionar outro trabalho</button></p>
+    <p><button type="submit">Enviar encomenda para validação</button></p>
 </form>
+
+<script>
+function atualizarNumeracao() {
+    const itens = document.querySelectorAll("#lista-trabalhos .trabalho-item");
+    itens.forEach((item, idx) => {
+        item.querySelector(".trabalho-topo strong").textContent = "Trabalho " + (idx + 1);
+        item.querySelector(".btn-remover").style.display = itens.length > 1 ? "inline-block" : "none";
+    });
+}
+
+function adicionarTrabalho() {
+    const lista = document.getElementById("lista-trabalhos");
+    const copia = lista.querySelector(".trabalho-item").cloneNode(true);
+    copia.querySelectorAll("input").forEach(input => input.value = "");
+    lista.appendChild(copia);
+    atualizarNumeracao();
+}
+
+function removerTrabalho(botao) {
+    const lista = document.getElementById("lista-trabalhos");
+    if (lista.querySelectorAll(".trabalho-item").length > 1) {
+        botao.closest(".trabalho-item").remove();
+        atualizarNumeracao();
+    }
+}
+</script>
 {% endblock %}
